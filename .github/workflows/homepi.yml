@@ -1,0 +1,34 @@
+name: HomePi ARM64
+on:
+  push:
+    branches: [homepi]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  image:
+    if: github.repository == 'dgurnick/scanservjs' && github.ref == 'refs/heads/homepi'
+    runs-on: ubuntu-24.04-arm
+    env:
+      IMAGE: ghcr.io/dgurnick/scanservjs:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          docker build --target scanservjs-core \
+            --label org.opencontainers.image.source=https://github.com/dgurnick/scanservjs \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" -t "$IMAGE" .
+          docker save "$IMAGE" | gzip -1 > scanservjs.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scanservjs-arm64
+          path: scanservjs.tar.gz
+          retention-days: 7
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: docker push "$IMAGE"
