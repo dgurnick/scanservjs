@@ -15,8 +15,11 @@ const seconds = ref(0);
 const preview = ref('');
 const cropView = ref(null);
 const corrected = ref('');
-const cropping = ref(false);
-const showCorrected = computed(() => straighten.value && corrected.value && !cropping.value);
+const correctedView = ref(null);
+const geometry = ref(null);
+const correctedReady = ref(false);
+const suggested = computed(() => selected.value === 'Receipt' && geometry.value?.bounds);
+const showCorrected = computed(() => straighten.value && !!corrected.value);
 const front = ref('');
 const cardRegion = ref({});
 const saved = ref('');
@@ -59,7 +62,8 @@ function choose([name, , resolution, colour, type, deskew = false]) {
   advanced.value = name === 'Custom';
   saved.value = '';
   error.value = '';
-  preview.value = '';
+  preview.value = corrected.value = '';
+  geometry.value = null;
 }
 function persist(list) {
   localStorage.setItem('studio-presets', JSON.stringify(list));
@@ -113,6 +117,24 @@ async function previewImage(path) {
 function fullSize({ imageSize }) {
   return imageSize;
 }
+function cropBox(imageSize, bounds) {
+  if (!bounds) return { ...imageSize, left: 0, top: 0 };
+  return { left: bounds.left * imageSize.width, top: bounds.top * imageSize.height,
+    width: bounds.width * imageSize.width, height: bounds.height * imageSize.height };
+}
+function initialBox({ imageSize }) {
+  return cropBox(imageSize, suggested.value);
+}
+function setBox(bounds) {
+  const view = correctedView.value;
+  view.setCoordinates(cropBox(view.getResult().image, bounds));
+}
+function selectedCrop() {
+  const { coordinates, image } = correctedView.value.getResult();
+  return { angle: geometry.value.angle, left: coordinates.left / image.width,
+    top: coordinates.top / image.height, width: coordinates.width / image.width,
+    height: coordinates.height / image.height };
+}
 function region() {
   if (!preview.value || !cropView.value) return {};
   const { coordinates, image } = cropView.value.getResult();
@@ -134,21 +156,29 @@ async function capture(proof) {
       preview.value = '';
       await api('preview', { params });
       corrected.value = '';
-      cropping.value = false;
+      geometry.value = null;
+      correctedReady.value = false;
       preview.value = await previewImage('preview');
       // Cache both views together. The server preview is shared between clients.
       if (canStraighten.value) {
         try {
-          corrected.value = await previewImage('preview?' + new URLSearchParams({ filter: deskewFilter }));
+          const result = await api('preview?geometry=1');
+          if (Number.isFinite(result.angle) && result.content) {
+            geometry.value = { angle: result.angle, bounds: result.bounds };
+            corrected.value = 'data:image/jpeg;base64,' + result.content;
+          }
         } catch {
           error.value = 'Straightened preview unavailable. Showing the original.';
         }
       }
       return;
     }
-    if (!front.value) cardRegion.value = region();
-    const job = { params: { ...params, ...cardRegion.value }, pipeline: formats[format.value],
-      filters: straighten.value ? [deskewFilter] : [],
+    if (!front.value) {
+      cardRegion.value = showCorrected.value ? { previewCrop: selectedCrop() } : { area: region() };
+    }
+    const job = { params: { ...params, ...cardRegion.value.area }, pipeline: formats[format.value],
+      previewCrop: cardRegion.value.previewCrop,
+      filters: straighten.value && !cardRegion.value.previewCrop ? [deskewFilter] : [],
       batch: idCard.value ? 'manual' : 'none', index: front.value ? 2 : 1 };
     let result = await api('scan', job);
     if (idCard.value && !front.value) {
@@ -157,7 +187,7 @@ async function capture(proof) {
     }
     if (idCard.value) result = await api('scan', { ...job, index: -1 });
     saved.value = result.file.name;
-    front.value = preview.value = '';
+    front.value = preview.value = corrected.value = '';
     await refreshFiles();
   } catch {
     error.value = 'Could not complete the scan. Check the printer and Files before retrying.';
@@ -216,7 +246,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', guard));
             <input v-model="straighten" type="checkbox">
             Auto-straighten
           </label>
-          <small v-if="straighten">Preview shows the full page straightened. Crop on the original with a small margin. The saved crop is straightened separately.</small>
+          <small v-if="straighten">Drag the edges to adjust the crop. Keep the original in place until the scan finishes.</small>
           <small v-if="format === 'Searchable PDF'">Text recognition · English</small>
           <small v-if="selected === 'Receipt' && !straighten">Preview to crop the receipt before scanning.</small>
           <small v-if="idCard">Scan each side separately for a two-page PDF.</small>
@@ -226,9 +256,11 @@ onUnmounted(() => window.removeEventListener('beforeunload', guard));
           <div class="bed">
             <img v-if="front" :src="front" alt="Front of card">
             <template v-else-if="preview">
-              <!-- Keep the original measured and mounted so its physical crop survives toggles. -->
+              <!-- Preserve each selection in its own coordinate system. -->
               <Cropper ref="cropView" class="crop" :class="{ concealed: showCorrected }" :src="preview" :default-size="fullSize" :canvas="false" :disabled="!!busy" />
-              <img v-if="showCorrected" :src="corrected" alt="Straightened full-page preview">
+              <Cropper v-if="corrected" ref="correctedView" class="crop corrected" :class="{ concealed: !showCorrected }"
+                :src="corrected" :default-size="initialBox" :default-position="initialBox" :canvas="false"
+                :disabled="!!busy" @ready="correctedReady = true" />
             </template>
             <div v-else class="empty">
               <svg viewBox="0 0 160 166" width="144" aria-hidden="true">
@@ -246,16 +278,17 @@ onUnmounted(() => window.removeEventListener('beforeunload', guard));
             <a v-else-if="saved" :href="fileUrl(saved)" download>Download {{ saved }}</a>
             <span v-else-if="front">Turn the card over, then scan the back.</span>
             <template v-else-if="preview">
-              <button v-if="straighten && corrected" @click="cropping = !cropping">
-                <v-icon :icon="mdiCrop" /> {{ cropping ? 'Straightened view' : 'Crop original' }}
+              <button v-if="showCorrected && suggested" :disabled="!correctedReady" @click="setBox(suggested)">
+                <v-icon :icon="mdiCrop" /> Receipt edges
               </button>
+              <button v-if="showCorrected" :disabled="!correctedReady" @click="setBox(null)">Full page</button>
               <button @click="preview = ''">Clear preview</button>
             </template>
           </div>
           <div class="actions">
             <button v-if="front" :disabled="!!busy" @click="front = ''">Cancel</button>
             <button v-else :disabled="!!busy" @click="capture(true)">Preview</button>
-            <button class="primary" :disabled="!!busy || !supported.includes(format)" @click="capture(false)">
+            <button class="primary" :disabled="!!busy || !supported.includes(format) || (showCorrected && !front && !correctedReady)" @click="capture(false)">
               <v-icon :icon="mdiScanner" /> {{ idCard ? (front ? 'Scan back' : 'Scan front') : 'Scan' }}
             </button>
           </div>

@@ -129,6 +129,9 @@ const EndpointSpecs = [
     method: 'get',
     path: '/api/v1/preview',
     callback: async (req, res) => {
+      if (req.query.geometry === '1') {
+        return res.send(await api.readPreview([], true));
+      }
       const buffer = await api.readPreview(req.query.filter);
       res.send({
         content: buffer.toString('base64')

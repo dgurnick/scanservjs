@@ -92,11 +92,14 @@ module.exports = new class Api {
    * @param {string[]} filters
    * @returns {Promise.<Buffer>}
    */
-  async readPreview(filters) {
+  async readPreview(filters, geometry) {
     log.trace('readPreview()', filters);
     // The UI relies on this image being the correct aspect ratio. If there is a
     // preview image then just use it.
     const source = FileInfo.create(`${config.previewDirectory}/preview.tif`);
+    if (geometry) {
+      return require('./classes/preview-crop').preview(source.fullname);
+    }
     if (source.exists()) {
       const buffer = source.toBuffer();
       const cmds = [...config.previewPipeline.commands];

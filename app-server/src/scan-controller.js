@@ -5,6 +5,7 @@ const CommandBuilder = require('./classes/command-builder');
 const FileInfo = require('./classes/file-info');
 const Process = require('./classes/process');
 const Request = require('./classes/request');
+const PreviewCrop = require('./classes/preview-crop');
 const Zip = require('./classes/zip');
 
 const application = require('./application');
@@ -29,6 +30,11 @@ class ScanController {
   async init(req) {
     this.context = await application.context();
     this.request = new Request(this.context, req);
+    if (req.previewCrop) {
+      PreviewCrop.validate(req.previewCrop);
+      if (this.request.filters.length) throw Error('Cannot combine preview crop and filters');
+      this.previewCrop = req.previewCrop;
+    }
     this.pipeline = config.pipelines
       .filter(p => p.description === this.request.pipeline)[0];
     if (this.pipeline === undefined) {
@@ -79,6 +85,15 @@ class ScanController {
     // Collation
     if ([Constants.BATCH_COLLATE_STANDARD, Constants.BATCH_COLLATE_REVERSE].includes(this.request.batch)) {
       files = Collator.collate(files, this.request.batch === Constants.BATCH_COLLATE_STANDARD);
+    }
+
+    // Rotate once using the preview angle before any output conversion or OCR.
+    if (this.previewCrop) {
+      for (const [index, file] of files.entries()) {
+        const output = FileInfo.create(config.tempDirectory + '/crop-' + index + '.tif');
+        await PreviewCrop.apply(file.fullname, output.fullname, this.previewCrop);
+        files[index] = FileInfo.create(output.fullname);
+      }
     }
 
     // Apply filters

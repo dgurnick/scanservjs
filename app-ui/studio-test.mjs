@@ -23,7 +23,11 @@ const pixel = await page.evaluate(() => {
 await page.route('**/api/v1/**', route => {
   const url = new URL(route.request().url());
   const path = url.pathname.split('/').pop();
-  if (path === 'preview') previews.push([route.request().method(), url.searchParams.get('filter')]);
+  if (path === 'preview') previews.push([route.request().method(), url.searchParams.get('geometry')]);
+  if (url.searchParams.has('geometry')) {
+    return route.fulfill({ json: { angle: -3.2, content: pixel,
+      bounds: { left: 0.2, top: 0.1, width: 0.5, height: 0.7 } } });
+  }
   if (path === 'scan') {
     const job = route.request().postDataJSON();
     jobs.push(job);
@@ -56,23 +60,25 @@ await click('Receipt');
 const straighten = page.getByRole('checkbox', { name: 'Auto-straighten' });
 assert(await straighten.isChecked());
 await click('Preview');
-const corrected = page.getByAltText('Straightened full-page preview');
+const corrected = page.locator('.crop.corrected');
 await corrected.waitFor();
-await click('Crop original');
-await page.locator('.crop').waitFor();
-await click('Straightened view');
-await corrected.waitFor();
+await click('Full page');
+await click('Receipt edges');
 await straighten.uncheck();
-await page.locator('.crop').waitFor();
+await page.locator('.crop:not(.corrected)').waitFor();
 await straighten.check();
 await corrected.waitFor();
-assert.deepEqual(previews, [['POST', null], ['GET', null], ['GET', 'Auto-straighten']]);
+assert.deepEqual(previews, [['POST', null], ['GET', null], ['GET', '1']]);
 await page.waitForTimeout(600);
 await click('Scan');
 await page.getByText('Download result.pdf').waitFor();
 assert.deepEqual(jobs[0].filters, []);
-assert.deepEqual(jobs[1].filters, ['Auto-straighten']);
-assert(jobs[1].params.width > 0 && jobs[1].params.width <= 216);
+assert.deepEqual(jobs[1].filters, []);
+assert.equal(jobs[1].params.width, undefined);
+assert.equal(jobs[1].previewCrop.angle, -3.2);
+for (const [key, expected] of Object.entries({ width: 0.5, height: 0.7, left: 0.2, top: 0.1 })) {
+  assert(Math.abs(jobs[1].previewCrop[key] - expected) < 0.01, JSON.stringify(jobs[1]));
+}
 await click('ID card');
 await click('Scan front');
 await click('Scan back');
