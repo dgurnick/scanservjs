@@ -127,7 +127,7 @@ function initialBox({ imageSize }) {
 }
 function setBox(bounds) {
   const view = correctedView.value;
-  view.setCoordinates(cropBox(view.getResult().image, bounds));
+  view.setCoordinates(cropBox(view.getResult().image, bounds), { transitions: false });
 }
 function selectedCrop() {
   const { coordinates, image } = correctedView.value.getResult();
