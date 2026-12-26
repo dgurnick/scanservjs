@@ -79,7 +79,8 @@ const router = createRouter({
     { path: '/files', component: Files },
     { path: '/settings', component: Settings },
     { path: '/scan', component: Scan },
-    { path: '/', component: Studio }
+    { path: '/', component: Studio },
+    { path: '/:pathMatch(.*)*', redirect: '/' }
   ]
 });
 
