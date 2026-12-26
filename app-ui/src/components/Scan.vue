@@ -250,7 +250,7 @@ async function capture(proof, step = 'next') {
     delivery.value = '';
     if (mail && mail.status !== 'off') {
       const accepted = mail.status === 'accepted';
-      delivery.value = accepted ? 'Gmail accepted the scan for ' + mail.accepted + ' recipient(s).' :
+      delivery.value = accepted ? 'Gmail accepted the scan for ' + mail.accepted + (mail.accepted === 1 ? ' recipient.' : ' recipients.') :
         mail.status === 'unsupported' ? 'Saved only. Check the file type and 16 MiB email limit.' :
           'Scan saved. Email unconfirmed. Check Gmail Sent before retrying.';
       if (preferences.showFilesAfterScan) emit('notify', { type: accepted ? 's' : 'e', message: delivery.value });

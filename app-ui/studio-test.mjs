@@ -50,7 +50,7 @@ await page.route('**/api/v1/**', route => {
     const job = route.request().postDataJSON();
     jobs.push(job);
     if (job.batch === 'manual' && job.index > 0) return route.fulfill({ json: { image: pixel, index: job.index } });
-    return route.fulfill({ json: { file: { name: 'result.pdf', autoMail: { status: 'accepted', accepted: 1 } } } });
+    return route.fulfill({ json: { file: { name: 'result.pdf', autoMail: { status: 'accepted', accepted: 2 } } } });
   }
   return route.fulfill({ json: { context: { devices: [device] }, files: [], preview: { content: pixel } }[path] || {} });
 });
@@ -59,7 +59,7 @@ await page.goto('http://127.0.0.1:4180/');
 await click('Scan');
 await page.getByText('Download result.pdf').waitFor();
 assert.match(jobs[0].pipeline, /ocr/);
-await page.getByText('Gmail accepted the scan for 1 recipient(s).').waitFor();
+await page.getByText('Gmail accepted the scan for 2 recipients.').waitFor();
 await click('Email result.pdf');
 await page.locator('div[role=combobox]').click();
 await page.getByRole('option', { name: 'Archive mailbox' }).click();
@@ -190,13 +190,8 @@ const data = nacl.box.open(encrypted.subarray(24), encrypted.subarray(0, 24),
   Buffer.from(mail[2].clientKey, 'base64'), server.secretKey);
 assert.deepEqual(JSON.parse(new TextDecoder().decode(data)), { sender: 'sender@example.org', password: 'abcdefghijklmnop' });
 assert(!JSON.stringify(mail).includes('abcdefghijklmnop'));
-page.once('dialog', dialog => dialog.accept());
-const auto = page.getByRole('switch', { name: 'Auto-send to Archive mailbox' });
-await auto.click();
-await page.getByText('Automatic delivery enabled.').waitFor();
-assert.deepEqual(mail[3], { action: 'automatic', id: 'one', enabled: true });
-await auto.click();
-await page.getByText('Automatic delivery disabled.').waitFor();
+await page.getByText('Every address listed here', { exact: false }).waitFor();
+assert.equal(await page.getByRole('switch', { name: /Auto-send/ }).count(), 0);
 await navigate('Files');
 await page.locator('article').first().waitFor();
 assert.equal(await page.locator('article img').count(), 0);
