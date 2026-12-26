@@ -2,7 +2,7 @@ import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 
 const browser = await chromium.launch({ channel: 'chrome' });
-const page = await browser.newPage();
+const page = await browser.newPage({ colorScheme: 'dark' });
 page.setDefaultTimeout(5000);
 const jobs = [];
 const errors = [];
@@ -55,7 +55,22 @@ page.once('dialog', dialog => dialog.accept('Archive'));
 await click('Save preset');
 await page.reload();
 await click('Archive');
+async function checkButtons(scheme, ink, panel) {
+  await page.mouse.move(0, 0);
+  for (const selector of ['.presets button[aria-pressed=false]', '.actions button:not(.primary)']) {
+    const styles = await page.locator(selector).first().evaluate(button => {
+      const css = getComputedStyle(button);
+      const icon = button.querySelector('.v-icon');
+      return [css.colorScheme, css.color, css.backgroundColor,
+        getComputedStyle(button.closest('fieldset, section')).backgroundColor,
+        icon ? getComputedStyle(icon).color : css.color];
+    });
+    assert.deepEqual(styles, [scheme, ink, 'rgba(0, 0, 0, 0)', panel, ink]);
+  }
+}
+await checkButtons('light', 'rgb(20, 46, 54)', 'rgb(255, 255, 255)');
 await click('Toggle theme');
 await page.locator('.studio.dark').waitFor();
+await checkButtons('dark', 'rgb(237, 248, 247)', 'rgb(23, 41, 47)');
 assert.deepEqual(errors, []);
 await browser.close();
