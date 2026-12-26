@@ -35,6 +35,9 @@ h2 {font-size:18px;letter-spacing:-.4px}
 .summary span {color:var(--ink);font-weight:500;overflow-wrap:anywhere}
 .summary:hover,.summary[aria-expanded=true] {border-color:var(--accent);background:var(--wash)}
 small,.empty,.notice,label {font-size:14px;color:var(--muted)}
+.straighten {justify-content:flex-start;gap:10px;min-height:44px;margin:4px 0;color:var(--ink);cursor:pointer}
+.straighten input {appearance:auto;accent-color:var(--accent);width:18px;height:18px}
+fieldset small {display:block}
 .settings {margin:10px 0}
 label {display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 select {appearance:auto;border:1px solid var(--line);color:var(--ink);background:var(--panel);padding:6px;border-radius:8px;min-width:60%}

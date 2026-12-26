@@ -39,12 +39,16 @@ const dpi = ref(300);
 const mode = ref('Gray');
 const format = ref('PDF');
 const advanced = ref(false);
+const straighten = ref(false);
+const deskewFilter = 'Auto-straighten';
+const canStraighten = computed(() => device.value?.settings.filters?.options.includes(deskewFilter));
 const idCard = computed(() => selected.value === 'ID card');
 const locked = computed(() => Boolean(busy.value || front.value));
 const supported = computed(() => Object.keys(formats).filter(k =>
   device.value?.settings.pipeline.options.includes(formats[k])));
 const fileUrl = name => 'api/v1/files/' + encodeURIComponent(name);
-function choose([name, , resolution, colour, type]) {
+function choose([name, , resolution, colour, type, deskew = false]) {
+  straighten.value = canStraighten.value && (name === 'Receipt' || deskew);
   selected.value = name;
   dpi.value = resolution;
   mode.value = colour;
@@ -66,7 +70,7 @@ function savePreset() {
     return;
   }
   if (personal.value.some(p => p[0] === name) && !window.confirm('Replace this preset?')) return;
-  persist([...personal.value.filter(p => p[0] !== name), [name, null, dpi.value, mode.value, format.value]]);
+  persist([...personal.value.filter(p => p[0] !== name), [name, null, dpi.value, mode.value, format.value, straighten.value]]);
   choose(personal.value[personal.value.length - 1]);
 }
 function toggleTheme() {
@@ -126,6 +130,7 @@ async function capture(proof) {
     }
     if (!front.value) cardRegion.value = region();
     const job = { params: { ...params, ...cardRegion.value }, pipeline: formats[format.value],
+      filters: straighten.value ? [deskewFilter] : [],
       batch: idCard.value ? 'manual' : 'none', index: front.value ? 2 : 1 };
     let result = await api('scan', job);
     if (idCard.value && !front.value) {
@@ -189,8 +194,13 @@ onUnmounted(() => window.removeEventListener('beforeunload', guard));
             <button v-if="!idCard" @click="savePreset"><v-icon :icon="mdiPlus" /> Save preset</button>
             <button v-if="personal.some(p => p[0] === selected)" @click="persist(personal.filter(p => p[0] !== selected)); choose(presets[0])">Remove preset</button>
           </div>
+          <label v-if="canStraighten" class="straighten">
+            <input v-model="straighten" type="checkbox">
+            Auto-straighten
+          </label>
+          <small v-if="straighten">The saved scan is straightened after cropping. Leave a small margin around the edges.</small>
           <small v-if="format === 'Searchable PDF'">Text recognition · English</small>
-          <small v-if="selected === 'Receipt'">Preview to crop the receipt before scanning.</small>
+          <small v-if="selected === 'Receipt' && !straighten">Preview to crop the receipt before scanning.</small>
           <small v-if="idCard">Scan each side separately for a two-page PDF.</small>
         </fieldset>
         <section>

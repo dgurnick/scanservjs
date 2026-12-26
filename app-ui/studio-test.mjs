@@ -11,7 +11,7 @@ const device = {
   id: 'flatbed', name: 'HP Smart Tank 580',
   features: { '--resolution': { options: [150, 300, 600] }, '--mode': { options: ['Color', 'Gray'] },
     '-x': { limits: [0, 215.9] }, '-y': { limits: [0, 297] } },
-  settings: { pipeline: { options: ['PDF (JPG | @:pipeline.high-quality)', 'JPG | @:pipeline.high-quality',
+  settings: { filters: { options: ['Auto-straighten'] }, pipeline: { options: ['PDF (JPG | @:pipeline.high-quality)', 'JPG | @:pipeline.high-quality',
     '@:pipeline.ocr | PDF (JPG | @:pipeline.high-quality)', 'PNG'] } }
 };
 const pixel = await page.evaluate(() => {
@@ -50,11 +50,15 @@ for (const width of [1280, 320, 375]) {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }
 await click('Receipt');
+const straighten = page.getByRole('checkbox', { name: 'Auto-straighten' });
+assert(await straighten.isChecked());
 await click('Preview');
 await page.locator('.crop').waitFor({ state: 'attached' });
 await page.waitForTimeout(600);
 await click('Scan');
 await page.getByText('Download result.pdf').waitFor();
+assert.deepEqual(jobs[0].filters, []);
+assert.deepEqual(jobs[1].filters, ['Auto-straighten']);
 assert(jobs[1].params.width > 0 && jobs[1].params.width <= 216);
 await click('ID card');
 await click('Scan front');
@@ -62,10 +66,12 @@ await click('Scan back');
 await page.getByText('Download result.pdf').waitFor();
 assert.deepEqual(jobs.slice(2).map(j => j.index), [1, 2, -1]);
 await click('Custom');
+await straighten.check();
 page.once('dialog', dialog => dialog.accept('Archive'));
 await click('Save preset');
 await page.reload();
 await click('Archive');
+assert(await straighten.isChecked());
 async function checkButtons(scheme, ink, panel) {
   await page.mouse.move(0, 0);
   for (const selector of ['.presets button[aria-pressed=false]', '.actions button:not(.primary)']) {
