@@ -179,7 +179,12 @@ onUnmounted(() => window.removeEventListener('beforeunload', guard));
             </button>
           </div>
           <button class="summary" :aria-expanded="advanced" @click="advanced = !advanced">
-            {{ dpi }} dpi · {{ mode === 'Gray' ? 'Grayscale' : 'Colour' }} · {{ format }} <v-icon :icon="mdiTune" />
+            <span>
+              <strong>Scan settings</strong>
+              <span>{{ dpi }} dpi · {{ mode === 'Gray' ? 'Grayscale' : 'Colour' }}</span>
+              <span>{{ format }}</span>
+            </span>
+            <v-icon :icon="mdiTune" />
           </button>
           <div v-if="advanced" class="settings">
             <label>Resolution<select v-model="dpi"><option v-for="n in device.features['--resolution'].options" :key="n" :value="n">{{ n }}</option></select></label>
