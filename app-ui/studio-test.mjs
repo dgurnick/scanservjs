@@ -1,11 +1,13 @@
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import nacl from 'tweetnacl';
 
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage({ colorScheme: 'dark' });
 page.setDefaultTimeout(5000);
 const jobs = [];
 const mail = [];
+const server = nacl.box.keyPair();
 const previews = [];
 const errors = [];
 const files = ['archive.pdf', 'receipt.pdf'].map(name => ({ name, sizeString: '2 KB', size: 2048, lastModified: Date.now() }));
@@ -41,7 +43,8 @@ await page.route('**/api/v1/**', route => {
       mail.push(route.request().postDataJSON());
       return route.fulfill({ json: { ok: true } });
     }
-    return route.fulfill({ json: { configured: true, recipients: [{ id: 'one', name: 'Archive mailbox' }] } });
+    return route.fulfill({ json: { configured: true, sender: 'old@example.org',
+      publicKey: Buffer.from(server.publicKey).toString('base64'), recipients: [{ id: 'one', name: 'Archive mailbox' }] } });
   }
   if (path === 'scan') {
     const job = route.request().postDataJSON();
@@ -163,6 +166,17 @@ await Promise.all([
 ]);
 assert.equal(mail[1].action, 'add');
 assert.equal(mail[1].email, 'family@example.org');
+await click('Change');
+await page.getByLabel('Gmail address').fill('sender@example.org');
+await page.getByLabel('Google app password', { exact: true }).fill('abcd efgh ijkl mnop');
+await click('Verify and save');
+await page.getByText('Gmail verified and saved.').waitFor();
+assert.equal(mail[2].action, 'configure');
+const encrypted = Buffer.from(mail[2].credentials, 'base64');
+const data = nacl.box.open(encrypted.subarray(24), encrypted.subarray(0, 24),
+  Buffer.from(mail[2].clientKey, 'base64'), server.secretKey);
+assert.deepEqual(JSON.parse(new TextDecoder().decode(data)), { sender: 'sender@example.org', password: 'abcdefghijklmnop' });
+assert(!JSON.stringify(mail).includes('abcdefghijklmnop'));
 await navigate('Files');
 await page.locator('article').first().waitFor();
 assert.equal(await page.locator('article img').count(), 0);

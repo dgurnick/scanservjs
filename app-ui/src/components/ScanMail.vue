@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, ref } from 'vue';
+import { gmailSetup } from '../classes/gmail';
 import { mdiEmailOutline } from '@mdi/js';
 
 const props = defineProps({ file: { type: String, default: '' } });
@@ -10,6 +11,38 @@ const message = ref('');
 const selected = ref('');
 const name = ref('');
 const email = ref('');
+const sender = ref('');
+const password = ref('');
+const editing = ref(false);
+const verification = ref('');
+
+async function configure() {
+  if (busy.value) return;
+  const key = password.value.replaceAll(' ', '');
+  if (!/^[a-zA-Z0-9]{16}$/.test(key)) {
+    verification.value = 'Enter the 16-character app password from Google.';
+    return;
+  }
+  busy.value = true;
+  verification.value = 'Checking the Gmail login…';
+  try {
+    const current = await request();
+    if (!current.publicKey) throw Error('Gmail setup is unavailable. Refresh Settings.');
+    await request(gmailSetup(current.publicKey, sender.value.trim(), key));
+    await load();
+    verification.value = 'Gmail verified and saved.';
+  } catch (error) {
+    verification.value = error.message;
+  } finally {
+    password.value = '';
+    busy.value = false;
+  }
+}
+function editSender(show) {
+  sender.value = state.value.sender || '';
+  password.value = verification.value = '';
+  editing.value = show;
+}
 
 async function request(data) {
   const res = await fetch('api/v1/scanmail', data ? {
@@ -31,6 +64,7 @@ async function load() {
       person.label = person.email ? `${person.name} <${person.email}>` : person.name;
     });
     state.value = result;
+    if (!props.file) editSender(!result.configured);
   } catch {
     message.value = 'Mail service unavailable.';
   }
@@ -81,9 +115,24 @@ onMounted(() => {
     </v-dialog>
   </div>
   <div v-else>
-    <h2>Email recipients</h2>
+    <h2>Gmail sender</h2>
+    <template v-if="state">
+      <div v-if="!editing" class="sender">
+        <strong>{{ state.sender }}</strong>
+        <v-btn :disabled="busy" @click="editSender(true)">Change</v-btn>
+      </div>
+      <form v-else @submit.prevent="configure">
+        <p>Use a <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">Google app password</a> with 2-Step Verification enabled.</p>
+        <v-text-field v-model="sender" label="Gmail address" type="email" autocomplete="username" required :disabled="busy" />
+        <v-text-field v-model="password" label="Google app password" type="password" autocomplete="off" maxlength="32" required :disabled="busy" />
+        <v-btn color="primary" type="submit" :disabled="busy || !sender || !password">Verify and save</v-btn>
+        <v-btn v-if="state.configured" :disabled="busy" @click="editSender(false)">Cancel</v-btn>
+      </form>
+      <p role="status">{{ verification }}</p>
+      <small>Shared by everyone on this scanner. Only enter credentials on a trusted network.</small>
+    </template>
+    <h2 class="mt-6">Email recipients</h2>
     <div>
-      <p v-if="state && !state.configured">Gmail delivery is not configured. Run python3 services/scanservjs/mail/mailer.py setup on the Pi.</p>
       <template v-if="state">
         <p>Anyone with scanner access can edit this list and email scans.</p>
         <div v-for="person in state.recipients" :key="person.id" class="d-flex align-center justify-space-between">
@@ -102,5 +151,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.sender {display:flex;align-items:center;justify-content:space-between;gap:12px;overflow-wrap:anywhere}
+form {margin:12px 0}
 .mail-action {display:inline-flex;vertical-align:middle}
 </style>
