@@ -50,8 +50,8 @@ await click('Scan');
 await page.getByText('Download result.pdf').waitFor();
 assert.match(jobs[0].pipeline, /ocr/);
 await click('Email result.pdf');
-await page.getByRole('combobox').click();
-await page.getByText('Archive mailbox').last().click();
+await page.locator('div[role=combobox]').click();
+await page.getByRole('option', { name: 'Archive mailbox' }).click();
 assert.equal(mail.length, 0);
 await click('Send scan');
 await page.getByText('Gmail accepted the scan for delivery.').waitFor();
@@ -125,8 +125,8 @@ await click('Toggle theme');
 await page.locator('.studio.dark').waitFor();
 await checkButtons('dark', 'rgb(237, 248, 247)', 'rgb(23, 41, 47)');
 await page.getByRole('link', { name: 'Settings' }).click();
-await page.getByLabel('Display name').fill('Family');
-await page.getByLabel('Recipient email').fill('family@example.org');
+await page.getByRole('textbox', { name: 'Display name' }).fill('Family');
+await page.getByRole('textbox', { name: 'Recipient email' }).fill('family@example.org');
 await Promise.all([
   page.waitForResponse(r => r.url().endsWith('/scanmail') && r.request().method() === 'POST'),
   click('Add recipient')

@@ -27,6 +27,9 @@ async function load() {
   try {
     const result = await request();
     if (!Array.isArray(result.recipients)) throw Error('Mail service unavailable.');
+    result.recipients.forEach(person => {
+      person.label = person.email ? `${person.name} <${person.email}>` : person.name;
+    });
     state.value = result;
   } catch {
     message.value = 'Mail service unavailable.';
@@ -66,7 +69,7 @@ onMounted(() => {
         <v-card-text>
           <p class="mb-4 text-break">{{ file }}</p>
           <v-select v-if="state?.configured && state.recipients.length" v-model="selected" label="Recipient" :items="state.recipients"
-            item-title="name" item-value="id" :disabled="busy" />
+            item-title="label" item-value="id" :disabled="busy" />
           <p v-else-if="state">Configure the sender and recipients in <router-link to="/settings" @click="open = false">Settings</router-link>.</p>
           <p role="status">{{ message }}</p>
         </v-card-text>
