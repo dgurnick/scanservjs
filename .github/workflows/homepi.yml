@@ -16,8 +16,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
       - run: |
-          docker build --target scanservjs-core \
+          docker buildx build --load --target scanservjs-core \
             --label org.opencontainers.image.source=https://github.com/dgurnick/scanservjs \
             --label org.opencontainers.image.revision="$GITHUB_SHA" -t "$IMAGE" .
           docker save "$IMAGE" | gzip -1 > scanservjs.tar.gz
