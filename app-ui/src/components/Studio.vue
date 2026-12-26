@@ -178,12 +178,8 @@ onUnmounted(() => window.removeEventListener('beforeunload', guard));
               <v-icon v-if="selected === p[0]" class="check" :icon="mdiCheckCircle" />
             </button>
           </div>
-          <button class="summary" :aria-expanded="advanced" @click="advanced = !advanced">
-            <span>
-              <strong>Scan settings</strong>
-              <span>{{ dpi }} dpi · {{ mode === 'Gray' ? 'Grayscale' : 'Colour' }}</span>
-              <span>{{ format }}</span>
-            </span>
+          <button class="summary" :aria-expanded="advanced" :aria-label="`Scan settings, ${dpi} dpi, ${mode}, ${format}`" @click="advanced = !advanced">
+            <span>{{ dpi }} dpi · {{ mode === 'Gray' ? 'Gray' : 'Colour' }} · {{ format === 'Searchable PDF' ? 'OCR PDF' : format }}</span>
             <v-icon :icon="mdiTune" />
           </button>
           <div v-if="advanced" class="settings">

@@ -37,11 +37,11 @@ assert.match(jobs[0].pipeline, /ocr/);
 for (const width of [1280, 320, 375]) {
   await page.setViewportSize({ width, height: 850 });
   const summary = page.locator('.summary');
-  assert.match(await summary.innerText(), /300 dpi · Grayscale\s+Searchable PDF/);
+  assert.match(await summary.innerText(), /300 dpi · Gray · OCR PDF/);
   assert(await summary.evaluate(button => {
     const icon = button.querySelector('.v-icon').getBoundingClientRect();
     const text = button.querySelector('span').getBoundingClientRect();
-    return text.right <= icon.left && button.scrollWidth <= button.clientWidth &&
+    return text.height <= 22 && text.right <= icon.left && button.scrollWidth <= button.clientWidth &&
       button.scrollHeight <= button.clientHeight;
   }));
   await summary.click();
