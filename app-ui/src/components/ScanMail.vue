@@ -8,12 +8,11 @@ const busy = ref(false);
 const state = ref(null);
 const message = ref('');
 const selected = ref('');
-const password = ref('');
 const name = ref('');
 const email = ref('');
 
 async function request(data) {
-  const res = await fetch('api/scanmail', data ? {
+  const res = await fetch('api/v1/scanmail', data ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
   } : { cache: 'no-store' });
   if (!res.headers.get('content-type')?.includes('application/json')) throw Error('Mail service unavailable.');
@@ -26,7 +25,9 @@ async function load() {
   selected.value = '';
   state.value = null;
   try {
-    state.value = await request();
+    const result = await request();
+    if (!Array.isArray(result.recipients)) throw Error('Mail service unavailable.');
+    state.value = result;
   } catch {
     message.value = 'Mail service unavailable.';
   }
@@ -42,14 +43,13 @@ async function submit(action, id) {
       message.value = 'Gmail accepted the scan for delivery.';
       selected.value = '';
     } else {
-      await request({ action, id, password: password.value, name: name.value.trim(), email: email.value.trim() });
+      await request({ action, id, name: name.value.trim(), email: email.value.trim() });
       name.value = email.value = '';
       await load();
     }
   } catch (error) {
     message.value = error.message;
   } finally {
-    password.value = '';
     busy.value = false;
   }
 }
@@ -65,7 +65,7 @@ onMounted(() => {
       <v-card title="Email scan">
         <v-card-text>
           <p class="mb-4 text-break">{{ file }}</p>
-          <v-select v-if="state?.recipients?.length" v-model="selected" label="Recipient" :items="state.recipients"
+          <v-select v-if="state?.configured && state.recipients.length" v-model="selected" label="Recipient" :items="state.recipients"
             item-title="name" item-value="id" :disabled="busy" />
           <p v-else-if="state">Configure the sender and recipients in <router-link to="/settings" @click="open = false">Settings</router-link>.</p>
           <p role="status">{{ message }}</p>
@@ -79,19 +79,17 @@ onMounted(() => {
   </div>
   <v-card v-else class="mb-4" title="Email recipients" variant="outlined">
     <v-card-text>
-      <p v-if="state && !state.configured">Set up the Gmail sender privately on the Pi before adding recipients.</p>
-      <p v-if="state && !state.local">Forward port 5174 from the Pi and open http://127.0.0.1:5174/#/settings to manage recipients.</p>
-      <template v-if="state?.configured">
-        <p>Anyone with scanner access can send scans to these recipients.</p>
-        <v-text-field v-if="state.local" v-model="password" type="password" autocomplete="current-password" label="Scanner admin password" />
+      <p v-if="state && !state.configured">Gmail delivery is not configured. Run python3 services/scanservjs/mail/mailer.py setup on the Pi.</p>
+      <template v-if="state">
+        <p>Anyone with scanner access can edit this list and email scans.</p>
         <div v-for="person in state.recipients" :key="person.id" class="d-flex align-center justify-space-between">
           <span class="text-break">{{ person.name }} {{ person.email }}</span>
-          <v-btn v-if="state.local" :disabled="busy || !password" @click="submit('remove', person.id)">Remove</v-btn>
+          <v-btn :disabled="busy" @click="submit('remove', person.id)">Remove</v-btn>
         </div>
-        <form v-if="state.local" @submit.prevent="submit('add')">
+        <form @submit.prevent="submit('add')">
           <v-text-field v-model="name" label="Display name" maxlength="64" required />
           <v-text-field v-model="email" type="email" label="Recipient email" required />
-          <v-btn type="submit" :disabled="busy || !password || !email || !name">Add recipient</v-btn>
+          <v-btn type="submit" :disabled="busy || !email || !name">Add recipient</v-btn>
         </form>
       </template>
       <p role="status">{{ message }}</p>

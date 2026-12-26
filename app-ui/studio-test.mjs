@@ -34,7 +34,7 @@ await page.route('**/api/v1/**', route => {
       mail.push(route.request().postDataJSON());
       return route.fulfill({ json: { ok: true } });
     }
-    return route.fulfill({ json: { configured: true, local: true, recipients: [{ id: 'one', name: 'Archive mailbox' }] } });
+    return route.fulfill({ json: { configured: true, recipients: [{ id: 'one', name: 'Archive mailbox' }] } });
   }
   if (path === 'scan') {
     const job = route.request().postDataJSON();
@@ -125,7 +125,6 @@ await click('Toggle theme');
 await page.locator('.studio.dark').waitFor();
 await checkButtons('dark', 'rgb(237, 248, 247)', 'rgb(23, 41, 47)');
 await page.getByRole('link', { name: 'Settings' }).click();
-await page.getByLabel('Scanner admin password').fill('mock');
 await page.getByLabel('Display name').fill('Family');
 await page.getByLabel('Recipient email').fill('family@example.org');
 await Promise.all([
