@@ -2,7 +2,7 @@
   <div>
     <v-app-bar class="elevation-0" :color="appColor" app>
       <v-app-bar-nav-icon @click.stop="drawer = !drawer" />
-      <v-toolbar-title class="unselectable"><router-link to="/" style="color:inherit">HomePi Scan</router-link></v-toolbar-title>
+      <v-toolbar-title class="unselectable"><router-link to="/" style="color:inherit">{{ $t('global.application-name') }}</router-link></v-toolbar-title>
       <v-spacer />
       <v-toolbar-items class="d-none d-md-block">
         <v-btn class="transparent" elevation="0" @click="go('/scan')"><v-icon class="mr-2" :icon="mdiCamera" />{{ $t('navigation.scan') }}</v-btn>

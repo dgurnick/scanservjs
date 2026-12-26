@@ -161,7 +161,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', guard));
     <div class="shell">
       <header>
         <span class="brand"><v-icon :icon="mdiScanner" /></span>
-        <h1>HomePi <span>Scan</span></h1>
+        <h1>{{ $t('global.application-name') }}</h1>
         <nav>
           <router-link to="/files"><v-icon :icon="mdiFolderOutline" /> Files</router-link>
           <router-link to="/scan">Classic</router-link>
