@@ -8,10 +8,10 @@
       </div>
     </transition>
 
-    <navigation :app-color="appColor" />
+    <navigation v-if="$route.path !== '/'" :app-color="appColor" />
 
     <v-main>
-      <v-container fluid>
+      <v-container fluid :class="{ 'pa-0': $route.path === '/' }">
         <router-view v-slot="{ Component }" @mask="mask" @notify="notify">
           <transition name="fade" mode="out-in" :duration="150">
             <component :is="Component" />

@@ -1,0 +1,70 @@
+.studio {
+  --bg:#f1f5f5; --panel:#fff; --ink:#142e36; --muted:#526c73; --line:#d9e4e6;
+  --accent:#00776a; --wash:#e4f6ef;
+  background:var(--bg); color:var(--ink); min-height:100vh; font:15px/1.5 system-ui,sans-serif;
+}
+.dark {
+  color-scheme:dark; --bg:#0e1b21; --panel:#17292f; --ink:#edf8f7; --muted:#acc3c7;
+  --line:#344b53; --accent:#65dac4; --wash:#153f3d;
+}
+.shell {max-width:1180px;margin:auto;padding:0 30px 48px}
+header,nav,.heading,.actions,button,nav a,.files a,.notice,.brand {display:flex;align-items:center;gap:10px}
+header {min-height:94px}
+h1 {font-size:24px;letter-spacing:-1px}
+h1 span,a,.check,.summary,.settings button {color:var(--accent)}
+.brand {background:#00776a;color:white;border-radius:12px;padding:10px}
+nav {margin-left:auto;gap:24px}
+a {text-decoration:none;font-weight:600}
+a:hover {text-decoration:underline}
+button {color:inherit;font-weight:600;min-height:42px}
+button:disabled,fieldset:disabled {opacity:.55}
+button:focus-visible,a:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
+main {display:grid;grid-template-columns:360px minmax(0,1fr);gap:22px}
+section,fieldset,footer {min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:24px}
+section {display:flex;flex-direction:column}
+h2 {font-size:18px;letter-spacing:-.4px}
+.presets {display:grid;gap:5px;margin:16px 0}
+.presets button {text-align:left;border:1px solid transparent;border-radius:12px;min-height:52px;padding:8px 14px;gap:14px;overflow-wrap:anywhere}
+.presets button:hover,.actions button:hover {background:var(--bg)}
+.presets button[aria-pressed=true] {border-color:var(--accent);background:var(--wash);color:var(--accent)}
+.check {margin-left:auto}
+.summary,.heading {justify-content:space-between}
+.summary {width:100%;border-top:1px solid var(--line);padding:16px 0 8px;font-size:14px}
+small,.empty,.notice,label {font-size:14px;color:var(--muted)}
+.settings {margin:10px 0}
+label {display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+select {appearance:auto;border:1px solid var(--line);color:var(--ink);background:var(--panel);padding:6px;border-radius:8px;min-width:60%}
+.bed {display:grid;place-items:center;position:relative;flex:1;min-height:370px;margin-top:18px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:radial-gradient(var(--line) 1px,transparent 1px) 0 0/16px 16px,var(--bg)}
+.empty {display:grid;text-align:center;justify-items:center;gap:6px;padding:16px}
+.empty strong {font-size:18px;color:var(--ink)}
+.empty svg {color:var(--muted);margin-bottom:10px}
+.bed img,.crop {position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.notice {min-height:48px;justify-content:center;overflow-wrap:anywhere}
+progress {accent-color:var(--accent);width:80px}
+.actions button {flex:1;justify-content:center;border-radius:12px;min-height:54px;border:1px solid var(--line);font-size:16px}
+.actions .primary {flex:1.6;color:white;background:#00776a;border-color:transparent}
+.actions .primary:hover {background:#005e55}
+footer {margin-top:22px}
+.files {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr));gap:16px;margin-top:16px}
+.files a {min-width:0;color:var(--ink);font-size:14px}
+.files span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.files img {width:42px;height:54px;object-fit:contain;border:1px solid var(--line);border-radius:5px}
+[role=alert] {background:#ffe5df;color:#882a16;padding:12px;border-radius:12px;margin-bottom:12px}
+@media(max-width:850px) {
+  main {grid-template-columns:100%;gap:12px}
+  .shell {padding:0 12px 20px}
+  header {min-height:72px;gap:6px}
+  h1 {font-size:18px}
+  nav {gap:12px;font-size:14px}
+  nav a .v-icon {display:none}
+  .brand {padding:6px}
+  section,fieldset,footer {padding:16px;border-radius:16px}
+  .presets {grid-template-columns:repeat(2,minmax(0,1fr));margin:8px 0}
+  .presets button {font-size:14px;gap:6px;min-height:44px;padding:6px}
+  .check {display:none}
+  .bed {min-height:265px}
+  .bed:has(.crop) {min-height:55vh}
+  .empty svg {width:90px}
+  .heading small {font-size:12px}
+  .notice {min-height:28px}
+}

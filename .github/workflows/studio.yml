@@ -1,0 +1,25 @@
+name: Studio checks
+on:
+  push:
+    branches: [studio, homepi]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app-ui
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci && npm run build
+      - run: npx eslint src/components/Studio.vue src/main.js src/App.vue src/components/Navigation.vue --quiet
+      - run: npm install --no-save --ignore-scripts playwright-core@1.56.1
+      - run: |
+          python3 -m http.server 4180 --bind 127.0.0.1 --directory dist &
+          node studio-test.mjs
