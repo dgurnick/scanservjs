@@ -1,0 +1,26 @@
+.studio {
+  color-scheme:light;
+  --bg:#f1f5f5; --panel:#fff; --ink:#142e36; --muted:#526c73; --line:#d9e4e6;
+  --accent:#00776a; --wash:#e4f6ef;
+  background:var(--bg); color:var(--ink); min-height:100vh; font:15px/1.5 system-ui,sans-serif;
+}
+.studio.dark {
+  color-scheme:dark; --bg:#0e1b21; --panel:#17292f; --ink:#edf8f7; --muted:#acc3c7;
+  --line:#344b53; --accent:#65dac4; --wash:#153f3d;
+}
+.shell {max-width:1180px;margin:auto;padding:0 30px 48px}
+.sheet {background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:24px;min-width:0}
+.sheet h2 {font-size:18px;margin-bottom:12px}
+.sheet a {color:var(--accent)}
+.sheet :is(input,select):not(.v-field input) {accent-color:var(--accent)}
+.sheet :is(select,input[type=search],input[type=range]) {appearance:auto;color:var(--ink);background:var(--bg);padding:10px 12px;border:1px solid var(--line);border-radius:10px;max-width:100%}
+.sheet button:not(.v-btn) {background:transparent;color:var(--accent);min-height:40px;padding:6px 9px;border-radius:10px;font-weight:600}
+.sheet button:not(.v-btn):hover {background:var(--wash)}
+.sheet button:disabled {opacity:.5}
+.sheet .danger {color:#b9343c!important}
+.dark .sheet .danger {color:#ff9797!important}
+.sheet small,.muted {color:var(--muted);font-size:14px}
+.page-title {display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;gap:12px;flex-wrap:wrap}
+.page-title h1 {font-size:26px;letter-spacing:-.6px}
+.studio :focus-visible {outline:3px solid var(--accent);outline-offset:2px}
+@media(max-width:850px) {.shell {padding:0 12px 20px}.sheet {padding:16px;border-radius:16px}}

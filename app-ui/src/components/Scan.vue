@@ -1,620 +1,405 @@
+<script setup>
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { preferences } from '../classes/preferences';
+import 'vue-advanced-cropper/dist/style.css';
+import { onBeforeRouteLeave, useRouter } from 'vue-router';
+import ScanMail from './ScanMail.vue';
+import { Cropper } from 'vue-advanced-cropper';
+import { mdiScanner, mdiFileDocumentOutline, mdiPaletteOutline, mdiReceipt, mdiImageOutline,
+  mdiCardAccountDetailsOutline, mdiLightningBoltOutline, mdiTune, mdiCheckCircle, mdiCrop, mdiPlus } from '@mdi/js';
+
+defineEmits(['mask', 'notify']);
+const device = ref(null);
+const devices = ref([]);
+const papers = ref([]);
+const paperOptions = computed(() => papers.value.filter(p =>
+  p.dimensions.x <= features.value['-x']?.limits[1] && p.dimensions.y <= features.value['-y']?.limits[1]));
+const paper = ref(null);
+const adjustments = ref({});
+const filters = ref([]);
+const multi = ref(false);
+const pageNumber = ref(0);
+const regionFields = ['left', 'top', 'width', 'height'];
+const area = ref({});
+const features = computed(() => device.value?.features || {});
+const controls = [
+  ['--source', 'source', 'Source'], ['--adf-mode', 'adfMode', 'Feeder'],
+  ['--disable-dynamic-lineart', 'dynamicLineart', 'Line art']
+];
+function resetArea() {
+  paper.value = null;
+  area.value = { left: 0, top: 0, width: features.value['-x']?.limits[1], height: features.value['-y']?.limits[1] };
+}
+function applyPaper() {
+  if (!paper.value) return resetArea();
+  area.value = { left: 0, top: 0, width: paper.value.x, height: paper.value.y };
+}
+function changeDevice(next) {
+  device.value = next;
+  preferences.deviceId = next.id;
+  choose(presets[0]);
+}
+const recent = ref([]);
+const error = ref('');
+const busy = ref('');
+const seconds = ref(0);
+const preview = ref('');
+const cropView = ref(null);
+const corrected = ref('');
+const correctedView = ref(null);
+const geometry = ref(null);
+const correctedReady = ref(false);
+const suggested = computed(() => selected.value === 'Receipt' && geometry.value?.bounds);
+const showCorrected = computed(() => straighten.value && !!corrected.value);
+const front = ref('');
+const cardRegion = ref({});
+const saved = ref('');
+const router = useRouter();
+const personal = ref(JSON.parse(localStorage.getItem('studio-presets') || '[]'));
+const formats = {
+  'Searchable PDF': '@:pipeline.ocr | PDF (JPG | @:pipeline.high-quality)',
+  PDF: 'PDF (JPG | @:pipeline.high-quality)',
+  JPEG: 'JPG | @:pipeline.high-quality',
+  PNG: 'PNG'
+};
+const presets = [
+  ['Document', mdiFileDocumentOutline, 300, 'Gray', 'Searchable PDF'],
+  ['Colour document', mdiPaletteOutline, 300, 'Color', 'Searchable PDF'],
+  ['Receipt', mdiReceipt, 300, 'Gray', 'PDF'],
+  ['Photograph', mdiImageOutline, 600, 'Color', 'JPEG'],
+  ['ID card', mdiCardAccountDetailsOutline, 300, 'Color', 'PDF'],
+  ['Quick scan', mdiLightningBoltOutline, 150, 'Color', 'JPEG'],
+  ['Custom', mdiTune, 300, 'Color', 'PDF']
+];
+const selected = ref('');
+const dpi = ref(300);
+const mode = ref('Gray');
+const format = ref('PDF');
+const advanced = ref(false);
+const straighten = ref(false);
+const deskewFilter = 'Auto-straighten';
+const canStraighten = computed(() => device.value?.settings.filters?.options.includes(deskewFilter));
+const idCard = computed(() => selected.value === 'ID card');
+const locked = computed(() => Boolean(busy.value || front.value));
+const supported = computed(() => (device.value?.settings.pipeline.options || []).map(p =>
+  Object.keys(formats).find(key => formats[key] === p) || p));
+const extraFilters = computed(() => (device.value?.settings.filters?.options || []).filter(f => f !== deskewFilter));
+const canBatch = computed(() => !idCard.value && device.value?.settings.batchMode?.options.includes('manual'));
+const resolutions = computed(() => features.value['--resolution']?.options || [features.value['--resolution']?.default || 300]);
+const modes = computed(() => features.value['--mode']?.options || ['Color']);
+function outputLabel(value) {
+  return value.replaceAll('@:pipeline.', '').replaceAll('-', ' ');
+}
+const fileUrl = name => 'api/v1/files/' + encodeURIComponent(name);
+function choose([name, , resolution, colour, type, deskew = false]) {
+  straighten.value = canStraighten.value && (name === 'Receipt' || deskew);
+  selected.value = name;
+  dpi.value = resolutions.value.includes(resolution) ? resolution : resolutions.value[0];
+  mode.value = modes.value.includes(colour) ? colour : modes.value[0];
+  format.value = supported.value.includes(type) ? type : supported.value[0];
+  multi.value = false;
+  pageNumber.value = 0;
+  filters.value = [];
+  adjustments.value = {};
+  for (const [key, field] of controls) {
+    if (features.value[key]?.options) adjustments.value[field] = features.value[key].default;
+  }
+  resetArea();
+  advanced.value = name === 'Custom';
+  saved.value = '';
+  error.value = '';
+  preview.value = corrected.value = '';
+  geometry.value = null;
+}
+function persist(list) {
+  localStorage.setItem('studio-presets', JSON.stringify(list));
+  personal.value = list;
+}
+function savePreset() {
+  const name = window.prompt('Preset name', personal.value.some(p => p[0] === selected.value) ? selected.value : '')?.trim();
+  if (!name) return;
+  if (presets.some(p => p[0] === name)) {
+    error.value = 'Choose a name different from a built-in preset.';
+    return;
+  }
+  if (personal.value.some(p => p[0] === name) && !window.confirm('Replace this preset?')) return;
+  persist([...personal.value.filter(p => p[0] !== name), [name, null, dpi.value, mode.value, format.value, straighten.value]]);
+  choose(personal.value[personal.value.length - 1]);
+}
+async function api(path, body) {
+  const response = await fetch('api/v1/' + path, body ? {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  } : { cache: 'no-store' });
+  if (!response.ok) throw Error('Request failed');
+  return response.json();
+}
+async function refreshFiles() {
+  try {
+    recent.value = (await api('files')).slice(0, 4);
+  } catch {
+    error.value = 'Could not load recent files.';
+  }
+}
+async function connect() {
+  error.value = '';
+  try {
+    const context = await api('context');
+    devices.value = context.devices;
+    if (!devices.value.length) throw Error();
+    papers.value = (context.paperSizes || []).filter(p => p.dimensions);
+    changeDevice(devices.value.find(d => d.id === preferences.deviceId) || devices.value[0]);
+  } catch {
+    error.value = 'Scanner configuration unavailable. Check the printer and try again.';
+  }
+}
+async function previewImage(path) {
+  const { content } = await api(path);
+  if (!content) throw Error('Empty preview');
+  return 'data:image/jpeg;base64,' + content;
+}
+function fullSize({ imageSize }) {
+  return imageSize;
+}
+function cropBox(imageSize, bounds) {
+  if (!bounds) return { ...imageSize, left: 0, top: 0 };
+  return { left: bounds.left * imageSize.width, top: bounds.top * imageSize.height,
+    width: bounds.width * imageSize.width, height: bounds.height * imageSize.height };
+}
+function initialBox({ imageSize }) {
+  return cropBox(imageSize, suggested.value);
+}
+function setBox(bounds) {
+  const view = correctedView.value;
+  view.setCoordinates(cropBox(view.getResult().image, bounds), { transitions: false });
+}
+function selectedCrop() {
+  const { coordinates, image } = correctedView.value.getResult();
+  return { angle: geometry.value.angle, left: coordinates.left / image.width,
+    top: coordinates.top / image.height, width: coordinates.width / image.width,
+    height: coordinates.height / image.height };
+}
+function region() {
+  if (!features.value['-x'] || !features.value['-y']) return {};
+  if (!preview.value || !cropView.value) {
+    const { left, top, width, height } = area.value;
+    if (![left, top, width, height].every(Number.isFinite) || left < 0 || top < 0 ||
+        width <= 0 || height <= 0 || left + width > features.value['-x'].limits[1] ||
+        top + height > features.value['-y'].limits[1]) throw Error('Invalid area');
+    return area.value;
+  }
+  const { coordinates, image } = cropView.value.getResult();
+  const features = device.value.features;
+  const x = features['-x'].limits[1] / image.width;
+  const y = features['-y'].limits[1] / image.height;
+  return { left: coordinates.left * x, top: coordinates.top * y,
+    width: coordinates.width * x, height: coordinates.height * y };
+}
+function cancelBatch() {
+  if (!window.confirm('Discard this unfinished scan?')) return;
+  front.value = '';
+  pageNumber.value = 0;
+  preview.value = corrected.value = '';
+}
+async function capture(proof, step = 'next') {
+  if (busy.value) return;
+  seconds.value = 0;
+  const timer = setInterval(() => seconds.value++, 1000);
+  busy.value = proof ? 'Previewing' : 'Scanning';
+  error.value = saved.value = '';
+  try {
+    const params = { deviceId: device.value.id, resolution: dpi.value, mode: mode.value, ...adjustments.value };
+    if (proof) {
+      preview.value = '';
+      await api('preview', { params });
+      corrected.value = '';
+      geometry.value = null;
+      correctedReady.value = false;
+      preview.value = await previewImage('preview');
+      // Cache both views together. The server preview is shared between clients.
+      if (canStraighten.value) {
+        try {
+          const result = await api('preview?geometry=1');
+          if (Number.isFinite(result.angle) && result.content) {
+            geometry.value = { angle: result.angle, bounds: result.bounds };
+            corrected.value = 'data:image/jpeg;base64,' + result.content;
+          }
+        } catch {
+          error.value = 'Straightened preview unavailable. Showing the original.';
+        }
+      }
+      return;
+    }
+    if (!front.value) {
+      cardRegion.value = showCorrected.value ? { previewCrop: selectedCrop() } : { area: region() };
+    }
+    const job = { params: { ...params, ...cardRegion.value.area }, pipeline: formats[format.value] || format.value,
+      previewCrop: cardRegion.value.previewCrop,
+      filters: straighten.value ? (cardRegion.value.previewCrop ? [] : [deskewFilter]) : filters.value,
+      batch: idCard.value || multi.value ? 'manual' : 'none',
+      index: step === 'finish' ? -1 : pageNumber.value + (step === 'rescan' ? 0 : 1) };
+    let result = await api('scan', job);
+    if (result.image && (multi.value || job.index === 1)) {
+      pageNumber.value = job.index;
+      front.value = 'data:image/jpeg;base64,' + result.image;
+      return;
+    }
+    if (idCard.value) result = await api('scan', { ...job, index: -1 });
+    pageNumber.value = 0;
+    saved.value = result.file.name;
+    front.value = preview.value = corrected.value = '';
+    await refreshFiles();
+  } catch (reason) {
+    error.value = reason.message === 'Invalid area' ? 'Check the scan area in millimetres.' :
+      'Could not complete the scan. Check the printer and Files before retrying.';
+  } finally {
+    clearInterval(timer);
+    busy.value = '';
+    if (saved.value && preferences.showFilesAfterScan) router.push('/files');
+  }
+}
+function guard(event) {
+  if (locked.value) event.preventDefault();
+}
+onBeforeRouteLeave(() => !locked.value);
+onMounted(() => {
+  connect();
+  refreshFiles();
+  window.addEventListener('beforeunload', guard);
+});
+onUnmounted(() => window.removeEventListener('beforeunload', guard));
+</script>
+
 <template>
-  <div>
-    <v-row>
-      <v-col cols="12" md="3" class="mb-10 mb-md-0">
-        <div class="d-flex">
-          <v-select v-if="context.devices.length > 0"
-            v-model="device"
-            style="min-width: 0px;"
-            :label="$t('scan.device')"
-            :items="context.devices" return-object item-title="name" @update:model-value="clear" />
-          <v-btn small class="ml-2 mt-4 pl-1 pr-1" min-width="32" @click="deviceRefresh"><v-icon :icon="mdiRefresh" /></v-btn>
-        </div>
-
-        <v-select v-if="'--source' in device.features"
-          v-model="request.params.source"
-          :no-data-text="$t('global.no-data-text')" :label="$t('scan.source')"
-          :items="sources" item-value="value" item-title="text" />
-
-        <v-select v-if="'--adf-mode' in device.features"
-          v-model="request.params.adfMode"
-          :no-data-text="$t('global.no-data-text')" :label="$t('scan.adf-mode')"
-          :items="adfModes" item-value="value" item-title="text" />
-
-        <v-select
-          v-model="request.params.resolution"
-          :no-data-text="$t('global.no-data-text')" :label="$t('scan.resolution')"
-          :items="device.features['--resolution']['options']" />
-
-        <v-select v-if="'--mode' in device.features"
-          v-model="request.params.mode"
-          :no-data-text="$t('global.no-data-text')" :label="$t('scan.mode')"
-          :items="modes" item-value="value" item-title="text" />
-
-        <v-select v-if="'--disable-dynamic-lineart' in device.features"
-          v-model="request.params.mode"
-          :label="$t('scan.dynamic-lineart')"
-          :items="[
-            { value: false, text: $t('scan.dynamic-lineart:disabled') },
-            { value: true, text: $t('scan.dynamic-lineart:enabled') }]"
-          item-value="value" item-title="text" />
-
-        <v-select v-model="request.batch" :label="$t('scan.batch')"
-          :no-data-text="$t('global.no-data-text')"
-          :items="batchModes" item-value="value" item-title="text" />
-
-        <v-select
-          v-model="request.filters"
-          :no-data-text="$t('global.no-data-text')"
-          :items="filters"
-          item-title="text"
-          item-value="value"
-          :label="$t('scan.filters')"
-          multiple
-          @update:model-value="readPreview" />
-
-        <v-select
-          v-model="request.pipeline"
-          :no-data-text="$t('global.no-data-text')"
-          :label="$t('scan.format')"
-          :items="pipelines"
-          item-title="text"
-          item-value="value" />
-
-        <div class="d-flex flex-row-reverse flex-wrap">
-          <v-btn color="blue" class="ml-1 mb-1" @click="scan(1)">{{ $t('scan.btn-scan') }} <v-icon class="ml-2" :icon="mdiCamera" /></v-btn>
-          <v-btn v-if="geometry" color="green" class="ml-1 mb-1" @click="createPreview">{{ $t('scan.btn-preview') }} <v-icon class="ml-2" :icon="mdiMagnify" /></v-btn>
-          <v-btn color="amber" class="ml-1 mb-1" @click="deletePreview">{{ $t('scan.btn-clear') }} <v-icon class="ml-2" :icon="mdiDelete" /></v-btn>
-        </div>
-      </v-col>
-
-      <v-col cols="12" md="6" class="mb-10 mb-md-0 d-flex justify-center">
-        <div style="width: 100%" :style="{ maxWidth: `${preview.width}px` }">
-          <cropper v-if="geometry" ref="cropper" :key="preview.key" class="cropper" :transition-time="10" :wheel-resize="false"
-              :default-position="cropperDefaultPosition" :default-size="cropperDefaultSize"
-              :src="img" @change="onCropperChange" />
-          <v-img v-if="!geometry" :src="img" />
-        </div>
-      </v-col>
-
-      <v-col cols="12" md="3" class="mb-10 mb-md-0">
-        <template v-if="geometry">
-          <v-text-field v-model="request.params.top" :label="$t('scan.top')" type="number" step="any" @blur="onCoordinatesChange" />
-          <v-text-field v-model="request.params.left" :label="$t('scan.left')" type="number" step="any" @blur="onCoordinatesChange" />
-          <v-text-field v-model="request.params.width" :label="$t('scan.width')" type="number" step="any" @blur="onCoordinatesChange" />
-          <v-text-field v-model="request.params.height" :label="$t('scan.height')" type="number" step="any" @blur="onCoordinatesChange" />
-
-          <v-menu offset-y>
-            <template #activator="{ props }">
-              <v-btn color="primary" class="mb-4" v-bind="props">{{ $t('scan.paperSize') }}</v-btn>
+  <div class="scan-screen">
+      <p v-if="error" role="alert">{{ error }} <button v-if="!device" @click="connect">Retry</button></p>
+      <main v-if="device">
+        <fieldset :disabled="locked">
+          <label v-if="devices.length > 1">Scanner
+            <select :value="device.id" @change="changeDevice(devices.find(d => d.id === $event.target.value))">
+              <option v-for="d in devices" :key="d.id" :value="d.id">{{ d.name }}</option>
+            </select>
+          </label>
+          <h2>Scan preset</h2>
+          <div class="presets">
+            <button v-for="p in [...presets, ...personal]" :key="p[0]" :aria-pressed="selected === p[0]" @click="choose(p)">
+              <v-icon :icon="p[1] || mdiTune" />{{ p[0] }}
+              <v-icon v-if="selected === p[0]" class="check" :icon="mdiCheckCircle" />
+            </button>
+          </div>
+          <button class="summary" :aria-expanded="advanced" :aria-label="`Scan settings, ${dpi} dpi, ${mode}, ${format}`" @click="advanced = !advanced">
+            <span>{{ dpi }} dpi · {{ mode === 'Color' ? 'Colour' : mode }} · {{ format === 'Searchable PDF' ? 'OCR PDF' : outputLabel(format) }}</span>
+            <v-icon :icon="mdiTune" />
+          </button>
+          <div v-if="advanced" class="settings">
+            <label>Resolution<select v-model="dpi"><option v-for="n in resolutions" :key="n" :value="n">{{ n }}</option></select></label>
+            <label>Mode<select v-model="mode"><option v-for="m in modes" :key="m">{{ m }}</option></select></label>
+            <label>Output<select v-model="format" :disabled="idCard"><option v-for="f in supported" :key="f">{{ outputLabel(f) }}</option></select></label>
+            <details>
+              <summary>Device and scan area</summary>
+              <template v-for="[key, field, title] in controls" :key="key">
+                <label v-if="features[key]?.options">{{ title }}
+                  <select v-model="adjustments[field]">
+                    <option v-for="option in features[key].options" :key="option" :value="option">{{ option }}</option>
+                  </select>
+                </label>
+              </template>
+              <template v-for="field in ['brightness', 'contrast']" :key="field">
+                <label v-if="features['--' + field]?.limits">{{ field }}
+                  <input v-model.number="adjustments[field]" type="range" :min="features['--' + field].limits[0]" :max="features['--' + field].limits[1]">
+                </label>
+              </template>
+              <template v-if="!preview && features['-x'] && features['-y']">
+                <label>Paper size<select v-model="paper" @change="applyPaper">
+                  <option :value="null">Full bed</option>
+                  <option v-for="p in paperOptions" :key="p.name" :value="p.dimensions">{{ p.name.replace('@:paper-size.', '') }}</option>
+                </select></label>
+                <label v-for="key in regionFields" :key="key">{{ key }} (mm)
+                  <input v-model.number="area[key]" min="0" step="0.1" type="number">
+                </label>
+              </template>
+              <small v-else-if="preview">Use the handles on the preview to set the area.</small>
+              <template v-if="!straighten">
+                <label v-for="filter in extraFilters" :key="filter" class="straighten">
+                  <input v-model="filters" type="checkbox" :value="filter">{{ $t(filter) }}
+                </label>
+              </template>
+              <small v-else-if="extraFilters.length">Turn off Auto-straighten to select other filters.</small>
+            </details>
+            <button v-if="!idCard" @click="savePreset"><v-icon :icon="mdiPlus" /> Save preset</button>
+            <button v-if="personal.some(p => p[0] === selected)" @click="persist(personal.filter(p => p[0] !== selected)); choose(presets[0])">Remove preset</button>
+          </div>
+          <label v-if="canBatch" class="straighten">
+            <input v-model="multi" type="checkbox"> Multiple pages
+          </label>
+          <label v-if="canStraighten" class="straighten">
+            <input v-model="straighten" type="checkbox">
+            Auto-straighten
+          </label>
+          <small v-if="straighten">Drag the edges to adjust the crop. Keep the original in place until the scan finishes.</small>
+          <small v-if="format === 'Searchable PDF'">Text recognition · English</small>
+          <small v-if="selected === 'Receipt' && !straighten">Preview to crop the receipt before scanning.</small>
+          <small v-if="idCard">Scan each side separately for a two-page PDF.</small>
+        </fieldset>
+        <section>
+          <div class="heading"><h2>{{ front ? 'Page ' + pageNumber : 'Preview' }}</h2><small>{{ device.name.replace(/^airscan:e\d+:/, '') }}</small></div>
+          <div class="bed">
+            <img v-if="front" :src="front" alt="Captured page">
+            <template v-else-if="preview">
+              <!-- Preserve each selection in its own coordinate system. -->
+              <Cropper ref="cropView" class="crop" :class="{ concealed: showCorrected }" :src="preview" :default-size="fullSize" :canvas="false" :disabled="!!busy" />
+              <Cropper v-if="corrected" ref="correctedView" class="crop corrected" :class="{ concealed: !showCorrected }"
+                :src="corrected" :default-size="initialBox" :default-position="initialBox" :canvas="false"
+                :disabled="!!busy" @ready="correctedReady = true" />
             </template>
-            <v-list dense>
-              <v-list-item
-                v-for="(item, index) in paperSizes"
-                :key="index"
-                @click="updatePaperSize(item)">
-                <v-list-item-title>{{ item.name }}</v-list-item-title>
-              </v-list-item>
-            </v-list>
-          </v-menu>
-        </template>
-
-        <template v-if="'--brightness' in device.features">
-          <v-slider v-model="request.params.brightness" class="align-center ml-0"
-            :step="device.features['--brightness']['interval']"
-            :min="device.features['--brightness']['limits'][0]"
-            :max="device.features['--brightness']['limits'][1]">
-            <template #prepend>
-              <v-text-field v-model="request.params.brightness" 
-                :label="$t('scan.brightness')" style="width: 60px" type="number" />
+            <div v-else class="empty">
+              <svg viewBox="0 0 160 166" width="144" aria-hidden="true">
+                <path d="M22 44V20h24m68 0h24v24M22 122v24h24m68 0h24v-24" fill="none" stroke="currentColor" stroke-width="3" />
+                <path d="M42 35h53l23 23v73H42z" fill="var(--panel)" stroke="currentColor" stroke-width="2" />
+                <path d="M95 35v23h23M56 59h23M56 76h48M56 92h48M56 108h32" fill="none" stroke="currentColor" stroke-width="3" opacity=".55" />
+                <path d="M12 85h136" stroke="var(--accent)" stroke-width="4" />
+              </svg>
+              <strong>{{ saved ? 'Scan saved' : 'Place your original on the glass' }}</strong>
+              <span>{{ saved ? 'Download your file below.' : 'Scan directly or preview to select an area.' }}</span>
+            </div>
+          </div>
+          <div class="notice" role="status">
+            <template v-if="busy"><progress /> {{ busy }} · {{ seconds }}s</template>
+            <template v-else-if="saved">
+              <a :href="fileUrl(saved)" download>Download {{ saved }}</a>
+              <ScanMail :file="saved" />
             </template>
-          </v-slider>
-        </template>
-
-        <div v-if="'--contrast' in device.features">
-          <v-slider v-model="request.params.contrast" class="align-center ml-0"
-            :step="device.features['--contrast']['interval']"
-            :min="device.features['--contrast']['limits'][0]"
-            :max="device.features['--contrast']['limits'][1]">
-            <template #prepend>
-              <v-text-field v-model="request.params.contrast" 
-                :label="$t('scan.contrast')" style="width: 60px" type="number" />
+            <template v-else-if="front">
+              <span>{{ idCard ? 'Turn the card over.' : 'Place the next page or finish.' }}</span>
+              <button @click="capture(false, 'rescan')">Rescan page</button>
+              <button @click="cancelBatch">Cancel</button>
             </template>
-          </v-slider>
+            <template v-else-if="preview">
+              <button v-if="showCorrected && suggested" :disabled="!correctedReady" @click="setBox(suggested)">
+                <v-icon :icon="mdiCrop" /> Receipt edges
+              </button>
+              <button v-if="showCorrected" :disabled="!correctedReady" @click="setBox(null)">Full page</button>
+              <button @click="preview = ''">Clear preview</button>
+            </template>
+          </div>
+          <div class="actions">
+            <button v-if="front && multi" :disabled="!!busy" @click="capture(false, 'finish')">Finish</button>
+            <button v-else-if="!front" :disabled="!!busy" @click="capture(true)">Preview</button>
+            <button class="primary" :disabled="!!busy || !supported.includes(format) || (showCorrected && !front && !correctedReady)" @click="capture(false)">
+              <v-icon :icon="mdiScanner" /> {{ idCard ? (front ? 'Scan back' : 'Scan front') : front ? 'Next page' : 'Scan' }}
+            </button>
+          </div>
+        </section>
+      </main>
+      <footer>
+        <div class="heading"><h2>Recent scans</h2><router-link to="/files">View all →</router-link></div>
+        <div class="files">
+          <a v-for="file in recent" :key="file.name" :href="fileUrl(file.name)" download>
+            <img :src="fileUrl(file.name) + '/thumbnail'" alt=""><span>{{ file.name }}</span>
+          </a>
         </div>
-      </v-col>
-    </v-row>
-
-    <batch-dialog ref="batchDialog" />
+        <small v-if="!recent.length">Saved scans will appear here.</small>
+      </footer>
   </div>
 </template>
 
-<script>
-import { mdiCamera, mdiDelete, mdiMagnify, mdiRefresh } from '@mdi/js';
-import { Cropper } from 'vue-advanced-cropper';
-import { useI18n } from 'vue-i18n';
-import BatchDialog from './BatchDialog.vue';
-
-import Common from '../classes/common';
-import Device from '../classes/device';
-import Request from '../classes/request';
-import Storage from '../classes/storage';
-
-import 'vue-advanced-cropper/dist/style.css';
-
-const storage = Storage.instance();
-
-function round(n, dp) {
-  const f = Math.pow(10, dp || 0);
-  return Math.round(n * f) / f;
-}
-
-function sanitiseLocaleKey(s) {
-  return s.toLowerCase().replace(/\[/g, '(').replace(/\]/g, ')');
-}
-
-export default {
-
-  name: 'Scan',
-
-  components: {
-    Cropper,
-    BatchDialog
-  },
-
-  emits: ['mask', 'notify'],
-
-  setup() {
-    const { te } = useI18n();
-    return {
-      mdiCamera,
-      mdiDelete,
-      mdiMagnify,
-      mdiRefresh,
-      te
-    };
-  },
-
-  data() {
-    const device = Device.default();
-    device.name = this.$t('global.no-data-text');
-    const request = Request.create(null, device);
-
-    return {
-      context: {
-        devices: [
-          device
-        ],
-        paperSizes: [],
-        version: '0'
-      },
-      device: device,
-      img: null,
-      request: request,
-      preview: {
-        timer: 0,
-        width: 400,
-        key: 0
-      }
-    };
-  },
-
-  computed: {
-    geometry() {
-      return ['-x', '-y', '-l', '-t'].every(s => s in this.device.features);
-    },
-
-    deviceSize() {
-      return !this.geometry ? undefined : {
-        width: this.device.features['-x'].limits[1],
-        height: this.device.features['-y'].limits[1]
-      };
-    },
-
-    batchModes() {
-      return this.device.settings.batchMode.options.map(mode => {
-        const key = `batch-mode.${sanitiseLocaleKey(mode)}`;
-        let translation = this.$t(key);
-        return {
-          text: translation === key ? mode : translation,
-          value: mode
-        };
-      });
-    },
-
-    filters() {
-      return this.device.settings.filters.options.map(f => {
-        return {
-          text: this.$t(f),
-          value: f
-        };
-      });
-    },
-
-    modes() {
-      return '--mode' in this.device.features
-        ? this.device.features['--mode'].options.map(mode => {
-          const key = `mode.${sanitiseLocaleKey(mode)}`;
-          return {
-            text: this.te(key) ? this.$t(key) : mode,
-            value: mode
-          };
-        })
-        : undefined;
-    },
-
-    adfModes() {
-      return '--adf-mode' in this.device.features
-        ? this.device.features['--adf-mode'].options.map(adfMode => {
-          const key = `adf-mode.${sanitiseLocaleKey(adfMode)}`;
-          return {
-            text: this.te(key) ? this.$t(key) : adfMode,
-            value: adfMode
-          };
-        })
-        : undefined;
-    },
-
-    paperSizes() {
-      if (!this.geometry) {
-        return undefined;
-      }
-
-      const deviceSize = {
-        x: this.device.features['-x'].limits[1],
-        y: this.device.features['-y'].limits[1]
-      };
-
-      return this.context.paperSizes
-        .filter(paper => paper.dimensions.x <= deviceSize.x && paper.dimensions.y <= deviceSize.y)
-        .map(paper => {
-          const variables = (paper.name.match(/@:[a-z-.]+/ig) || []).map(s => s.substr(2));
-          variables.forEach(v => {
-            paper.name = paper.name.replaceAll(`@:${v}`, this.$t(v));
-          });
-          return paper;
-        });
-    },
-
-    pipelines() {
-      return this.device.settings.pipeline.options.map(p => {
-        const variables = (p.match(/@:[a-z-.]+/ig) || []).map(s => s.substr(2));
-        let text = p;
-        variables.forEach(v => {
-          text = text.replaceAll(`@:${v}`, this.$t(v));
-        });
-
-        return {
-          text: text,
-          value: p
-        };
-      });
-    },
-
-    sources() {
-      return '--source' in this.device.features
-        ? this.device.features['--source'].options.map(source => {
-          const key = `source.${sanitiseLocaleKey(source)}`;
-          const x =  {
-            text: this.te(key) ? this.$t(key) : source,
-            value: source
-          };
-          return x;
-        })
-        : undefined;
-    }
-  },
-
-  watch: {
-    request: {
-      handler(request) {
-        storage.request = request;
-      },
-      deep: true
-    }
-  },
-
-  mounted() {
-    this._resizePreview();
-    this.readContext().then(() => {
-      this.readPreview();
-    });
-    window.addEventListener('resize', () => {
-      clearTimeout(this.preview.timer);
-      this.preview.timer = setTimeout(this._resizePreview, 100);
-    });
-  },
-
-  methods: {
-    _resizePreview() {
-      const paperRatio = this.geometry
-        ? this.deviceSize.width / this.deviceSize.height
-        : 210 / 297;
-
-      // This only makes a difference when the col-width="auto" - so md+
-      const mdBreakpoint = 960;
-      if (window.innerWidth >= mdBreakpoint) {
-        const appbarHeight = 80;
-        const availableWidth = window.innerWidth - 30;
-        const availableHeight = window.innerHeight - appbarHeight - 15;
-        const desiredWidth = availableHeight * paperRatio;
-        this.preview.width = Math.min(availableWidth / 2, desiredWidth);
-        this.preview.key += 1;
-      }
-    },
-
-    _fetch(url, options) {
-      this.mask(1);
-      return Common.fetch(url, options)
-        .then(data => {
-          this.mask(-1);
-          return data;
-        })
-        .catch(error => {
-          this.notify({ type: 'e', message: error });
-          this.mask(-1);
-          return error;
-        });
-    },
-
-    createPreview() {
-      this.mask(1);
-
-      // Keep reloading the preview image
-      const timer = window.setInterval(this.readPreview, 1000);
-
-      let data = Common.clone(this.request);
-
-      this._fetch('api/v1/preview', {
-        method: 'POST',
-        body: JSON.stringify(data),
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json'
-        }
-      }).then(() => {
-        window.clearInterval(timer);
-
-        // Some scanners don't create the preview until after the scan has finished.
-        // Run preview one last time
-        window.setTimeout(this.readPreview, 1000);
-        this.mask(-1);
-      }).catch(() => {
-        this.mask(-1);
-      });
-    },
-
-    deletePreview() {
-      this.mask(1);
-      Common.fetch('api/v1/preview', {
-        method: 'DELETE'
-      }).then(() => {
-        this.notify({ type: 'i', message: this.$t('scan.message:deleted-preview') });
-        this.readPreview();
-        this.mask(-1);
-      }).catch(error => {
-        this.notify({ type: 'e', message: error });
-        this.mask(-1);
-      });
-    },
-
-    pixelsPerMm() {
-      const scanner = this.deviceSize;
-
-      // The preview image may not have perfectly scaled dimensions
-      // because pixel counts are integers. So we report a horizontal
-      // and vertical resolution
-      const image = this.$refs.cropper.imageSize;
-      return {
-        x: image.width / scanner.width,
-        y: image.height / scanner.height
-      };
-    },
-
-    scaleCoordinates(coordinates, xScale, yScale) {
-      return {
-        width: round(coordinates.width * xScale, 1),
-        height: round(coordinates.height * yScale, 1),
-        left: round(coordinates.left * xScale, 1),
-        top: round(coordinates.top * yScale, 1)
-      };
-    },
-
-    cropperDefaultPosition() {
-      const adjusted = this.scaleCoordinates(
-        this.request.params,
-        this.pixelsPerMm().x,
-        this.pixelsPerMm().y);
-
-      return {
-        left: adjusted.left,
-        top: adjusted.top
-      };
-    },
-
-    cropperDefaultSize() {
-      const adjusted = this.scaleCoordinates(
-        this.request.params,
-        this.pixelsPerMm().x,
-        this.pixelsPerMm().y);
-
-      return {
-        width: adjusted.width,
-        height: adjusted.height
-      };
-    },
-
-    mask(add) {
-      this.$emit('mask', add);
-    },
-
-    notify(notification) {
-      this.$emit('notify', notification);
-    },
-
-    onCoordinatesChange() {
-      const adjusted = this.scaleCoordinates(
-        this.request.params,
-        this.pixelsPerMm().x,
-        this.pixelsPerMm().y);
-
-      this.$refs.cropper.setCoordinates(adjusted);
-    },
-
-    onCropperChange({ coordinates }) {
-      const adjusted = this.scaleCoordinates(
-        coordinates,
-        1 / this.pixelsPerMm().x,
-        1 / this.pixelsPerMm().y);
-
-      // The cropper changes even when coordinates are set manually. This will
-      // result in manually set values being overwritten because of rounding.
-      // If someone is taking the trouble to set values manually then they
-      // should be preserved. We should only update the values if they breach
-      // a threshold or the scanner dimensions
-      const scanner = this.deviceSize;
-      const params = this.request.params;
-      const threshold = 0.4;
-      const boundAndRound = (n, min, max) => round(Math.min(Math.max(min, n), max), 1);
-      const bestValue = (current, crop, min, max) => Math.abs(current - crop) < threshold
-        ? boundAndRound(current, min, max)
-        : boundAndRound(crop, min, max);
-
-      params.width = bestValue(params.width, adjusted.width, 0, scanner.width);
-      params.height = bestValue(params.height, adjusted.height, 0, scanner.height);
-      params.left = bestValue(params.left, adjusted.left, 0, scanner.width);
-      params.top = bestValue(params.top, adjusted.top, 0, scanner.height);
-    },
-
-    readContext() {
-      // Only show notification if things are slow (first time / force)
-      const timer = window.setTimeout(() => {
-        this.notify({ type: 'i', message: this.$t('scan.message:loading-devices') });
-      }, 250);
-
-      return this._fetch('api/v1/context').then(context => {
-        window.clearTimeout(timer);
-
-        if (context.devices && context.devices.length > 0) {
-          this.context = context;
-          this.device = context.devices[0];
-          this.request = this.buildRequest();
-          for (let test of context.diagnostics) {
-            if (!test.success) {
-              this.notify({ type: 'e', message: test.message });
-            }
-          }
-        } else {
-          this.notify({ type: 'e', message: this.$t('scan.message:no-devices') });
-        }
-      });
-    },
-
-    deviceRefresh() {
-      this._fetch('api/v1/context', {
-        method: 'DELETE'
-      }).then(() => {
-        this.readContext();
-      });
-    },
-
-    readPreview() {
-      // Gets the preview image as a base64 encoded jpg and updates the UI
-      const uri = 'api/v1/preview?' + new URLSearchParams(
-        this.request.filters.map(e => ['filter', e]));
-
-      this._fetch(uri, {
-        cache: 'no-store',
-        method: 'GET'
-      }).then(data => {
-        this.img = 'data:image/jpeg;base64,' + data.content;
-        this._resizePreview();
-      });
-    },
-
-    buildRequest() {
-      let request = storage.request;
-      if (request && request.params) {
-        this.device = this.context.devices.filter(d => d.id === request.params.deviceId)[0]
-          || this.context.devices[0];
-      }
-
-      request = Request.create(request, this.device);
-      return request;
-    },
-
-    clear() {
-      storage.request = null;
-      this.request = this.buildRequest();
-    },
-
-    scan(index) {
-      if (index !== undefined) {
-        this.request.index = index;
-      }
-
-      const data = Common.clone(this.request);
-      this._fetch('api/v1/scan', {
-        method: 'POST',
-        body: JSON.stringify(data),
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json'
-        }
-      }).then((response) => {
-        if (response && 'index' in response) {
-          const options = {
-            message: this.$t('scan.message:turn-documents'),
-            onFinish: () => {
-            },
-            onNext: () => {
-              this.request.index = response.index + 1;
-              this.scan();
-            }
-          };
-          if (response.image) {
-            options.message = `${this.$t('scan.message:preview-of-page')} ${response.index}`;
-            options.image = response.image;
-            options.onFinish = () => {
-              this.request.index = -1;
-              this.scan();
-            };
-            options.onRescan = () => {
-              this.request.index = response.index;
-              this.scan();
-            };
-          }
-          this.$refs.batchDialog.open(options);
-        } else {
-          // Finish
-          if (storage.settings.showFilesAfterScan) {
-            this.$router.push('/files');
-          } else {
-            this.readPreview();
-          }
-        }
-      });
-    },
-
-    updatePaperSize(value) {
-      if (value.dimensions) {
-        this.request.params.width = value.dimensions.x;
-        this.request.params.height = value.dimensions.y;
-        this.onCoordinatesChange();
-      }
-    }
-  }
-};
-</script>
-
-<style scoped>
-#mask {
-  position: fixed;
-  width: 100%;
-  height: 100%;
-  background: rgba(0,0,0,.4);
-  top: 0;
-  left: 0;
-  z-index: 10;
-}
-</style>
+<style scoped src="./studio.css"></style>

@@ -8,17 +8,14 @@
       </div>
     </transition>
 
-    <navigation v-if="$route.path !== '/'" :app-color="appColor" />
-
-    <v-main>
-      <v-container fluid :class="{ 'pa-0': $route.path === '/' }">
+    <div class="studio" :class="{ dark }">
+      <div class="shell">
+        <Navigation :dark="dark" />
         <router-view v-slot="{ Component }" @mask="mask" @notify="notify">
-          <transition name="fade" mode="out-in" :duration="150">
-            <component :is="Component" />
-          </transition>
+          <component :is="Component" />
         </router-view>
-      </v-container>
-    </v-main>
+      </div>
+    </div>
   </v-app>
 </template>
 
@@ -27,6 +24,9 @@
 import Constants from './classes/constants';
 import ManifestBuilder from './classes/manifest-builder';
 import Storage from './classes/storage';
+import { computed, ref, watchEffect, onUnmounted } from 'vue';
+import { preferences } from './classes/preferences';
+import './styles/workspace.css';
 import Navigation from './components/Navigation.vue';
 import { useTheme } from 'vuetify';
 
@@ -41,15 +41,15 @@ export default {
 
   setup() {
     const vuetifyTheme = useTheme();
-    let theme = storage.settings.theme;
-    if (theme === Constants.Themes.System) {
-      theme = window.matchMedia('(prefers-color-scheme: dark)').matches
-        ? Constants.Themes.Dark
-        : Constants.Themes.Light;
-    }
-    vuetifyTheme.change(theme);
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const systemDark = ref(media.matches);
+    const update = () => { systemDark.value = media.matches; };
+    media.addEventListener('change', update);
+    onUnmounted(() => media.removeEventListener('change', update));
+    const dark = computed(() => preferences.theme === 'system' ? systemDark.value : preferences.theme === 'dark');
+    watchEffect(() => vuetifyTheme.change(dark.value ? 'dark' : 'light'));
     const manifest = ManifestBuilder.create()
-      .withDark(theme === Constants.Themes.Dark)
+      .withDark(dark.value)
       .withStorage(storage)
       .build();
 
@@ -57,12 +57,12 @@ export default {
     element.setAttribute('rel', 'manifest');
     element.setAttribute('href', `data:manifest+json,${encodeURIComponent(JSON.stringify(manifest))}`);
     document.querySelector('head').appendChild(element);
+    return { dark };
   },
 
   data() {
     return {
-      maskRef: 0,
-      appColor: storage.settings.appColor
+      maskRef: 0
     };
   },
 
@@ -71,9 +71,7 @@ export default {
       || storage.settings.locale
       || navigator.languages[0]
       || 'en';
-    const settings = storage.settings;
-    settings.locale = locale;
-    storage.settings = settings;
+    preferences.locale = locale;
   },
 
   mounted() {

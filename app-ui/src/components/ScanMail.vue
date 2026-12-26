@@ -80,8 +80,9 @@ onMounted(() => {
       </v-card>
     </v-dialog>
   </div>
-  <v-card v-else class="mb-4" title="Email recipients" variant="outlined">
-    <v-card-text>
+  <div v-else>
+    <h2>Email recipients</h2>
+    <div>
       <p v-if="state && !state.configured">Gmail delivery is not configured. Run python3 services/scanservjs/mail/mailer.py setup on the Pi.</p>
       <template v-if="state">
         <p>Anyone with scanner access can edit this list and email scans.</p>
@@ -96,8 +97,8 @@ onMounted(() => {
         </form>
       </template>
       <p role="status">{{ message }}</p>
-    </v-card-text>
-  </v-card>
+    </div>
+  </div>
 </template>
 
 <style scoped>

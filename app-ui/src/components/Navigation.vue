@@ -1,109 +1,43 @@
-<template>
-  <div>
-    <v-app-bar class="elevation-0" :color="appColor" app>
-      <v-app-bar-nav-icon @click.stop="drawer = !drawer" />
-      <v-toolbar-title class="unselectable"><router-link to="/" style="color:inherit">{{ $t('global.application-name') }}</router-link></v-toolbar-title>
-      <v-spacer />
-      <v-toolbar-items class="d-none d-md-block">
-        <v-btn class="transparent" elevation="0" @click="go('/scan')"><v-icon class="mr-2" :icon="mdiCamera" />{{ $t('navigation.scan') }}</v-btn>
-        <v-btn class="transparent" elevation="0" @click="go('/files')"><v-icon class="mr-2" :icon="mdiFileDocumentMultiple" />{{ $t('navigation.files') }}</v-btn>
-        <v-btn class="transparent" elevation="0" @click="go('/settings')"><v-icon class="mr-2" :icon="mdiCog" />{{ $t('navigation.settings') }}</v-btn>
-        <v-btn class="transparent" elevation="0" @click="go('/about')"><v-icon class="mr-2" :icon="mdiInformation" />{{ $t('navigation.about') }}</v-btn>
-      </v-toolbar-items>
-    </v-app-bar>
+<script setup>
+import { mdiScanner, mdiWhiteBalanceSunny, mdiWeatherNight, mdiFolderOutline, mdiCogOutline } from '@mdi/js';
+import { preferences } from '../classes/preferences';
 
-    <v-navigation-drawer v-model="drawer" class="elevation-0" app temporary>
-      <v-list nav>
-        <v-list-item :title="$t('navigation.scan')" @click="go('/scan')">
-          <template #prepend>
-            <v-icon :icon="mdiCamera" />
-          </template>
-        </v-list-item>
-
-        <v-list-item :title="$t('navigation.files')" @click="go('/files')">
-          <template #prepend>
-            <v-icon :icon="mdiFileDocumentMultiple" />
-          </template>
-        </v-list-item>
-
-        <v-list-item :title="$t('navigation.settings')" @click="go('/settings')">
-          <template #prepend>
-            <v-icon :icon="mdiCog" />
-          </template>
-        </v-list-item>
-
-        <v-list-item :title="$t('navigation.about')" @click="go('/about')">
-          <template #prepend>
-            <v-icon :icon="mdiInformation" />
-          </template>
-        </v-list-item>
-
-        <v-divider />
-
-        <v-list-item>
-          <v-list-item-title class="unselectable">{{ $t('navigation.version') }} {{ version }}</v-list-item-title>
-          <template #prepend>
-            <v-icon :icon="mdiTools" />
-          </template>
-        </v-list-item>
-      </v-list>
-
-      <template #append>
-        <div class="d-flex flex-row pa-4 text-caption">
-          <div class="ml-auto">
-            &copy; 2016 - {{ new Date().getFullYear() }} Sam Strachan
-          </div>
-        </div>
-      </template>
-    </v-navigation-drawer>
-  </div>
-</template>
-
-<script>
-import Constants from '../classes/constants';
-import { mdiCamera, mdiCog, mdiFileDocumentMultiple, mdiInformation, mdiTools } from '@mdi/js';
-export default {
-  name: 'Navigation',
-
-  props: {
-    appColor: {
-      type: String,
-      default: 'accent-4'
-    }
-  },
-
-  setup() {
-    return {
-      mdiCamera,
-      mdiCog,
-      mdiFileDocumentMultiple,
-      mdiInformation,
-      mdiTools
-    };
-  },
-
-  data() {
-    return {
-      drawer: false,
-      version: Constants.Version
-    };
-  },
-
-  methods: {
-    go(location) {
-      if (this.$route.path !== location) {
-        this.$router.push(location);
-      }
-    }
-  }
-};
+defineProps({ dark: Boolean });
+const links = [
+  ['/', 'scan', mdiScanner], ['/files', 'files', mdiFolderOutline], ['/settings', 'settings', mdiCogOutline]
+];
 </script>
 
-<style>
-.unselectable {
-  -moz-user-select: none;
-  -webkit-user-select: none;
-  -ms-user-select: none;
-  user-select: none;
+<template>
+  <header>
+    <router-link class="logo" to="/"><v-icon :icon="mdiScanner" />{{ $t('global.application-name') }}</router-link>
+    <nav aria-label="Main">
+      <router-link v-for="[path, label, icon] in links" :key="path" :to="path">
+        <v-icon :icon="icon" />{{ $t('navigation.' + label) }}
+      </router-link>
+    </nav>
+    <button aria-label="Toggle theme" @click="preferences.theme = dark ? 'light' : 'dark'">
+      <v-icon :icon="dark ? mdiWhiteBalanceSunny : mdiWeatherNight" />
+    </button>
+  </header>
+</template>
+
+<style scoped>
+header,nav,a,button {display:flex;align-items:center}
+header {min-height:94px;gap:26px}
+.logo {font-weight:750;font-size:23px;letter-spacing:-.8px;gap:10px;margin-right:auto}
+.logo .v-icon {color:white;background:#00776a;border-radius:12px;width:42px;height:42px;font-size:24px}
+a,button {text-decoration:none;color:var(--ink);font-weight:600;background:transparent}
+nav {gap:4px;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:16px}
+nav a {color:var(--muted);gap:8px;justify-content:center;padding:9px 16px;border-radius:12px}
+nav a:hover,button:hover {background:var(--bg);color:var(--accent)}
+nav .router-link-exact-active {background:var(--wash);color:var(--accent)}
+button {justify-content:center;width:42px;height:42px;border:1px solid var(--line);border-radius:50%;background:var(--panel)}
+@media(max-width:720px) {
+  header {flex-wrap:wrap;padding:16px 0;gap:12px}
+  nav {order:3;width:100%;font-size:14px}
+  nav a {flex:1;padding:9px 2px;gap:5px}
+  nav .v-icon {font-size:17px}
 }
+@media(max-width:360px) {nav .v-icon {display:none}}
 </style>

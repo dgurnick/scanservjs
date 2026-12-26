@@ -8,12 +8,13 @@ const jobs = [];
 const mail = [];
 const previews = [];
 const errors = [];
+const files = ['archive.pdf', 'receipt.pdf'].map(name => ({ name, sizeString: '2 KB', size: 2048, lastModified: Date.now() }));
 page.on('pageerror', e => { console.error(e); errors.push(e); });
 const device = {
   id: 'flatbed', name: 'HP Smart Tank 580',
   features: { '--resolution': { options: [150, 300, 600] }, '--mode': { options: ['Color', 'Gray'] },
     '-x': { limits: [0, 215.9] }, '-y': { limits: [0, 297] } },
-  settings: { filters: { options: ['Auto-straighten'] }, pipeline: { options: ['PDF (JPG | @:pipeline.high-quality)', 'JPG | @:pipeline.high-quality',
+  settings: { batchMode: { options: ['none', 'manual'] }, filters: { options: ['Auto-straighten'] }, pipeline: { options: ['PDF (JPG | @:pipeline.high-quality)', 'JPG | @:pipeline.high-quality',
     '@:pipeline.ocr | PDF (JPG | @:pipeline.high-quality)', 'PNG'] } }
 };
 const pixel = await page.evaluate(() => {
@@ -28,6 +29,12 @@ await page.route('**/api/v1/**', route => {
   if (url.searchParams.has('geometry')) {
     return route.fulfill({ json: { angle: -3.2, content: pixel,
       bounds: { left: 0.2, top: 0.1, width: 0.5, height: 0.7 } } });
+  }
+  if (path === 'thumbnail') return route.fulfill({ contentType: 'image/jpeg', body: Buffer.from(pixel, 'base64') });
+  if (path === 'files') return route.fulfill({ json: files });
+  if (route.request().method() === 'PUT') {
+    files.find(f => f.name === path).name = route.request().postDataJSON().newName;
+    return route.fulfill({ json: {} });
   }
   if (path === 'scanmail') {
     if (route.request().method() === 'POST') {
@@ -100,6 +107,14 @@ await click('Scan front');
 await click('Scan back');
 await page.getByText('Download result.pdf').waitFor();
 assert.deepEqual(jobs.slice(2).map(j => j.index), [1, 2, -1]);
+await click('Document');
+await page.getByLabel('Multiple pages').check();
+await click('Scan');
+await click('Next page');
+await click('Rescan page');
+await click('Finish');
+await page.getByText('Download result.pdf').waitFor();
+assert.deepEqual(jobs.slice(5).map(j => j.index), [1, 2, 2, -1]);
 await click('Custom');
 await straighten.check();
 page.once('dialog', dialog => dialog.accept('Archive'));
@@ -124,7 +139,22 @@ await checkButtons('light', 'rgb(20, 46, 54)', 'rgb(255, 255, 255)');
 await click('Toggle theme');
 await page.locator('.studio.dark').waitFor();
 await checkButtons('dark', 'rgb(237, 248, 247)', 'rgb(23, 41, 47)');
-await page.getByRole('link', { name: 'Settings' }).click();
+const navigate = name => page.getByRole('navigation').getByRole('link', { name, exact: true }).click();
+await navigate('Files');
+await page.getByRole('searchbox').fill('receipt');
+await page.getByRole('button', { name: 'Rename receipt.pdf' }).waitFor();
+assert.equal(await page.locator('article').count(), 1);
+page.once('dialog', dialog => dialog.accept('receipt-new.pdf'));
+await click('Rename receipt.pdf');
+await page.getByRole('button', { name: 'Delete receipt-new.pdf' }).waitFor();
+page.once('dialog', dialog => dialog.dismiss());
+await click('Delete receipt-new.pdf');
+assert.equal(files.length, 2);
+assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+await navigate('Settings');
+await page.locator('.studio.dark').waitFor();
+await page.getByLabel('Show file thumbnails').uncheck();
+assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 await page.getByRole('textbox', { name: 'Display name' }).fill('Family');
 await page.getByRole('textbox', { name: 'Recipient email' }).fill('family@example.org');
 await Promise.all([
@@ -133,5 +163,13 @@ await Promise.all([
 ]);
 assert.equal(mail[1].action, 'add');
 assert.equal(mail[1].email, 'family@example.org');
+await navigate('Files');
+await page.locator('article').first().waitFor();
+assert.equal(await page.locator('article img').count(), 0);
+await navigate('Scan');
+await page.getByText('Scan preset').waitFor();
+await page.goto('http://127.0.0.1:4180/#/scan');
+await page.waitForURL('**/#/');
+assert.equal(await page.getByText('Classic').count(), 0);
 assert.deepEqual(errors, []);
 await browser.close();

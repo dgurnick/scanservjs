@@ -1,188 +1,84 @@
+<script setup>
+import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import Constants from '../classes/constants';
+import { preferences } from '../classes/preferences';
+import ScanMail from './ScanMail.vue';
+
+defineEmits(['mask', 'notify']);
+const { locale } = useI18n({ useScope: 'global' });
+const status = ref('');
+const resetting = ref(false);
+async function refreshDevice() {
+  if (!window.confirm('Refresh scanner detection and clear the shared preview?')) return;
+  resetting.value = true;
+  try {
+    const result = await fetch('api/v1/context', { method: 'DELETE' });
+    if (!result.ok) throw Error();
+    const context = await fetch('api/v1/context');
+    if (!context.ok) throw Error();
+    status.value = (await context.json()).devices.map(d => d.name).join(', ') || 'No scanner detected.';
+  } catch {
+    status.value = 'Could not refresh the scanner.';
+  } finally {
+    resetting.value = false;
+  }
+}
+function clearPresets() {
+  if (!window.confirm('Remove all personal presets in this browser?')) return;
+  localStorage.removeItem('studio-presets');
+  localStorage.removeItem('request');
+  status.value = 'Personal presets cleared.';
+}
+</script>
+
 <template>
   <div>
-    <div class="text-h5 mb-4">{{ $t('settings.title') }}</div>
-    <ScanMail />
-    <settings-section>
-      <template #title>{{ $t('settings.behaviour-ui') }}</template>
-      <template #items>
-        <settings-item>
-          <template #description>
-            {{ $t('settings.theme:description') }}
-          </template>
-          <template #action>
-            <div style="max-width: 10rem;">
-              <v-select v-model="settings.theme" :label="$t('settings.theme')" :items="themes" item-title="text" @update:model-value="reload" />
-            </div>
-          </template>
-        </settings-item>
-        <settings-item>
-          <template #description>
-            {{ $t('settings.color:description') }}
-          </template>
-          <template #action>
-            <div style="max-width: 10rem;">
-              <v-menu offset-y>
-                <template #activator="{ props }">
-                  <v-btn v-bind="props">{{ $t('settings.color') }}</v-btn>
-                </template>
-                <v-list>
-                  <v-list-item v-for="item in colors" :key="item.value" :class="`bg-${item.value}`"
-                    min-height="36px"
-                    :title="item.text"
-                    @click="settings.appColor = item.value; reload()" />
-                </v-list>
-              </v-menu>
-            </div>
-          </template>
-        </settings-item>
-        <settings-item>
-          <template #description>
-            {{ $t('settings.locale:description') }}
-          </template>
-          <template #action>
-            <div style="max-width: 10rem;">
-              <v-select v-model="settings.locale" :label="$t('settings.locale')"
-                :items="locales" item-title="text"
-                item-value="value" @update:model-value="reload" />
-            </div>
-          </template>
-        </settings-item>
-        <settings-item>
-          <template #description>
-            {{ $t('settings.show-files-after-scan:description') }}
-          </template>
-          <template #action>
-            <div style="max-width: 10rem;">
-              <v-switch v-model="settings.showFilesAfterScan" />
-            </div>
-          </template>
-        </settings-item>
-      </template>
-    </settings-section>
-
-    <settings-section>
-      <template #title>{{ $t('settings.devices') }}</template>
-      <template #items>
-        <settings-item>
-          <template #description>
-            {{ $t('settings.reset:description') }}
-          </template>
-          <template #action>
-            <v-btn color="warning" class="ml-1 mb-1" @click="reset">{{ $t('settings.reset') }} <v-icon class="ml-2" :icon="mdiRefresh" /></v-btn>
-          </template>
-        </settings-item>
-
-        <settings-item>
-          <template #description>
-            {{ $t('settings.clear-storage:description') }}
-          </template>
-          <template #action>
-            <v-btn color="warning" class="ml-1 mb-1" @click="reset">{{ $t('settings.clear-storage') }} <v-icon class="ml-2" :icon="mdiDelete" /></v-btn>
-          </template>
-        </settings-item>
-      </template>
-    </settings-section>
+    <div class="page-title">
+      <h1>{{ $t('navigation.settings') }}</h1>
+      <router-link to="/about">{{ $t('navigation.about') }} scanservjs →</router-link>
+    </div>
+    <div class="preferences">
+      <div>
+        <div class="sheet">
+          <h2>This browser</h2>
+          <label>{{ $t('settings.theme') }}
+            <select v-model="preferences.theme">
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="system">System</option>
+            </select>
+          </label>
+          <label>{{ $t('settings.locale') }}
+            <select v-model="preferences.locale" @change="locale = preferences.locale">
+              <option v-for="code in Constants.Locales" :key="code" :value="code">{{ $t('locales.' + code) }}</option>
+            </select>
+          </label>
+          <label>Open Files after scanning<input v-model="preferences.showFilesAfterScan" type="checkbox"></label>
+          <label>Show file thumbnails<input v-model="preferences.thumbnails.show" type="checkbox"></label>
+          <label v-if="preferences.thumbnails.show">Thumbnail size
+            <input v-model.number="preferences.thumbnails.size" type="range" min="32" max="128" step="16">
+          </label>
+        </div>
+        <div class="sheet">
+          <h2>Maintenance</h2>
+          <button :disabled="resetting" @click="refreshDevice">Refresh scanner detection</button>
+          <button class="danger" @click="clearPresets">Clear personal presets</button>
+          <p role="status">{{ status }}</p>
+        </div>
+      </div>
+      <div class="sheet"><ScanMail /></div>
+    </div>
   </div>
 </template>
 
-<script>
-import ScanMail from './ScanMail.vue';
-import { mdiDelete, mdiRefresh } from '@mdi/js';
-import Common from '../classes/common';
-import Constants from '../classes/constants';
-import Storage from '../classes/storage';
-
-import SettingsSection from './SettingsSection.vue';
-import SettingsItem from './SettingsItem.vue';
-
-const storage = Storage.instance();
-
-export default {
-  name: 'Settings',
-
-  components: {
-    ScanMail,
-    SettingsSection,
-    SettingsItem
-  },
-
-  emits: ['mask', 'notify'],
-
-  setup() {
-    return {
-      mdiDelete,
-      mdiRefresh,
-    };
-  },
-
-  data() {
-    return {
-      settings: storage.settings
-    };
-  },
-
-  computed: {
-    colors() {
-      return Constants.Colors.map(c => {
-        return {
-          text: this.$t(`colors.${c}`),
-          value: c
-        };
-      });
-    },
-
-    locales() {
-      return Constants.Locales.map(l => {
-        return {
-          text: this.$t(`locales.${l}`),
-          value: l
-        };
-      });
-    },
-
-    themes() {
-      return Object.keys(Constants.Themes).map(t => {
-        return {
-          text: this.$t(`settings.theme:${Constants.Themes[t]}`),
-          value: Constants.Themes[t]
-        };
-      });
-    }
-  },
-
-  watch: {
-    settings: {
-      handler(settings) {
-        storage.settings = settings;
-      },
-      deep: true
-    }
-  },
-
-  methods: {
-    clearStorage() {
-      storage.request = null;
-    },
-
-    reload() {
-      location.href = `?anticache=${Date.now()}${location.hash}`;
-    },
-
-    reset() {
-      this.$emit('mask', 1);
-      Common.fetch('api/v1/context', {
-        method: 'DELETE'
-      }).then(() => {
-        this.$emit('mask', -1);
-      }).catch(error => {
-        this.$emit('notify', { type: 'e', message: error });
-        this.$emit('mask', -1);
-      });
-    }
-  }
-};
-</script>
-
-<style>
-
+<style scoped>
+.preferences {display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start}
+.sheet + .sheet {margin-top:22px}
+label {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-top:1px solid var(--line);padding:8px 0}
+input[type=checkbox] {appearance:auto;width:19px;height:19px}
+label select,label input[type=range] {max-width:55%}
+button {display:block}
+a {color:var(--accent);text-decoration:none;font-weight:600}
+@media(max-width:800px) {.preferences {grid-template-columns:minmax(0,1fr);gap:14px}}
 </style>

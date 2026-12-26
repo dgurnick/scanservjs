@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci && npm run build
-      - run: npx eslint src/components/Studio.vue src/main.js src/App.vue src/components/Navigation.vue --quiet
+      - run: npx eslint src/components/Scan.vue src/main.js src/App.vue src/components/Navigation.vue --quiet
       - run: npm install --no-save --ignore-scripts playwright-core@1.56.1
       - run: |
           python3 -m http.server 4180 --bind 127.0.0.1 --directory dist &

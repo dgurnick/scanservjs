@@ -1,316 +1,169 @@
-<template>
-  <v-data-table
-      v-model="selectedFiles"
-      :headers="headers"
-      :items="files"
-      :items-per-page-text="$t('files.items-per-page')"
-      return-object
-      show-select>
-    <template #top>
-      <v-toolbar flat>
-        <v-checkbox v-model="thumbnails.show"
-          class="mt-6" :label="$t('files.thumbnail-show')" />
-        <v-slider v-if="thumbnails.show" v-model="thumbnails.size" class="mt-6 ml-8" min="32" max="128"
-          step="16" :inverse-label="true"
-          :label="`${$t('files.thumbnail-size')} (${thumbnails.size})`" />
-        <v-spacer />
-        <v-btn v-if="!smAndDown" :disabled="selectedFiles.length === 0" color="warning" @click="multipleDelete">
-          {{ $t('files.button:delete-selected') }}
-        </v-btn>
-        <v-menu v-if="actions.length > 0" bottom :offset-y="true">
-          <template #activator="{ props }">
-            <v-btn
-                :disabled="selectedFiles.length === 0"
-                color="primary"
-                v-bind="props">
-              <v-icon v-if="smAndDown" :icon="mdiDotsVertical" />
-              <span v-if="!smAndDown">{{ $t('files.button:action-selected') }}</span>
-            </v-btn>
-          </template>
-          <v-list>
-            <v-list-item v-if="smAndDown" :title="$t('files.button:delete-selected')" @click="multipleDelete" />
-            <v-list-item v-for="(action, index) in actions" :key="index" :title="action" @click="multipleAction(action)" />
-          </v-list>
-        </v-menu>
-        <v-dialog v-model="dialogEdit" max-width="500px">
-          <v-card>
-            <v-card-title class="text-h5">{{ $t('files.dialog:rename') }}</v-card-title>
-            <v-card-text>
-              <v-container>
-                <v-text-field v-model="editedItem.newName" :label="$t('files.filename')" />
-              </v-container>
-            </v-card-text>
-            <v-card-actions>
-              <v-spacer />
-              <v-btn small @click="closeRename">
-                {{ $t('files.dialog:rename-cancel') }}
-              </v-btn>
-              <v-btn small color="primary" @click="renameFileConfirm">
-                {{ $t('files.dialog:rename-save') }}
-              </v-btn>
-            </v-card-actions>
-          </v-card>
-        </v-dialog>
-      </v-toolbar>
-    </template>
-
-    <template v-if="thumbnails.show" #[`item.thumb`]="{ item }">
-      <v-img :src="`api/v1/files/${item.name}/thumbnail`"
-        width="128"
-        :max-height="thumbnails.size" :max-width="thumbnails.size"
-        :contain="true" />
-    </template>
-    <template #[`item.lastModified`]="{ item }">
-      {{ $d(new Date(item.lastModified), 'long') }}
-    </template>
-    <template #[`item.actions`]="{ item }">
-      <ScanMail :file="item.name" />
-      <v-icon class="mr-2" :icon="mdiDownload" @click="open(item)" />
-      <v-icon class="mr-2" :icon="mdiPencil" @click="fileRename(item)" />
-      <v-icon class="mr-2" :icon="mdiDelete" @click="fileRemove(item)" />
-    </template>
-    <template #[`footer.page-text`]="items">
-      {{ items.pageStart }} - {{ items.pageStop }} / {{ items.itemsLength }}
-    </template>
-  </v-data-table>
-</template>
-
-<script>
+<script setup>
+import { computed, onMounted, ref, watch } from 'vue';
+import { mdiRefresh, mdiDeleteOutline, mdiDownloadOutline, mdiPencilOutline, mdiFileDocumentOutline } from '@mdi/js';
+import { preferences } from '../classes/preferences';
 import ScanMail from './ScanMail.vue';
-import Common from '../classes/common';
-import Storage from '../classes/storage';
-import { mdiDelete, mdiDotsVertical, mdiDownload, mdiPencil } from '@mdi/js';
-import { useDisplay } from 'vuetify';
-const storage = Storage.instance();
 
-export default {
-  name: 'Files',
-  components: { ScanMail },
-
-  emits: ['mask', 'notify'],
-
-  setup() {
-    const { smAndDown } = useDisplay();
-    return {
-      mdiDelete,
-      mdiDotsVertical,
-      mdiDownload,
-      mdiPencil,
-      smAndDown
-    };
-  },
-  
-  data() {
-    return {
-      dialogDelete: false,
-      dialogEdit: false,
-      files: [],
-      editedItem: {
-        name: '',
-        newName: ''
-      },
-      defaultItem: {
-        name: '',
-        newName: ''
-      },
-      selectedFiles: [],
-      thumbnails: {
-        show: storage.settings.thumbnails.show,
-        size: storage.settings.thumbnails.size
-      },
-      actions: []
-    };
-  },
-
-  computed: {
-    headers() {
-      const headers = [
-        {
-          align: 'start',
-          sortable: false,
-          value: 'thumb',
-          key: 'thumb',
-        },
-        {
-          title: this.$t('files.filename'),
-          align: 'start',
-          sortable: true,
-          key: 'name',
-        },
-        {
-          title: this.$t('files.date'),
-          align: 'start',
-          sortable: true,
-          key: 'lastModified',
-        },
-        {
-          title: this.$t('files.size'),
-          align: 'start',
-          sortable: true,
-          key: 'sizeString',
-        },
-        {
-          title: this.$t('files.actions'),
-          value: 'actions',
-          sortable: false,
-          key: 'actions',
-        },
-      ];
-
-      if (this.smAndDown) {
-        headers.splice(2, 2);
-      }
-      return headers;
-    }
-  },
-
-  watch: {
-    dialogEdit(val) {
-      val || this.closeRename();
-    },
-    thumbnails: {
-      handler(thumbnails) {
-        const settings = storage.settings;
-        settings.thumbnails = thumbnails;
-        storage.settings = settings;
-      },
-      deep: true
-    }
-  },
-
-  mounted() {
-    this.fileList();
-    this.actionList();
-  },
-
-  methods: {
-    actionList() {
-      this.$emit('mask', 1);
-      Common.fetch('api/v1/context').then(context => {
-        this.actions = context.actions;
-        this.$emit('mask', -1);
-      }).catch(error => {
-        this.$emit('notify', {type: 'e', message: error});
-        this.$emit('mask', -1);
-      });
-    },
-
-    fileList() {
-      this.$emit('mask', 1);
-      Common.fetch('api/v1/files').then(files => {
-        this.files = files;
-        this.$emit('mask', -1);
-      }).catch(error => {
-        this.$emit('notify', {type: 'e', message: error});
-        this.$emit('mask', -1);
-      });
-    },
-
-    fileRemove(file) {
-      this.$emit('mask', 1);
-      Common.fetch(`api/v1/files/${file.name}`, {
-        method: 'DELETE'
-      }).then(data => {
-        this.$emit('notify', {type: 'i', message: `${this.$t('files.message:deleted', [data.name])}`});
-        this.fileList();
-        this.$emit('mask', -1);
-      }).catch(error => {
-        this.$emit('notify', {type: 'e', message: error});
-        this.$emit('mask', -1);
-      });
-    },
-
-    fileRename(file) {
-      this.editedIndex = this.files.indexOf(file);
-      this.editedItem = Object.assign({}, file);
-      this.editedItem.newName = this.editedItem.name;
-      this.dialogEdit = true;
-    },
-
-    renameFileConfirm() {
-      this.$emit('mask', 1);
-      Common.fetch(`api/v1/files/${this.editedItem.name}`, {
-        method: 'PUT',
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({newName: this.editedItem.newName})
-      }).then(() => {
-        this.$emit('notify', {type: 'i', message: `${this.$t('files.message:renamed')}`});
-        this.fileList();
-        this.$emit('mask', -1);
-      }).catch(error => {
-        this.$emit('notify', {type: 'e', message: error});
-        this.$emit('mask', -1);
-      }).finally(() => {
-        this.closeRename();
-      });
-    },
-
-    closeRename() {
-      this.dialogEdit = false;
-      this.$nextTick(() => {
-        this.editedItem = Object.assign({}, this.defaultItem);
-        this.editedIndex = -1;
-      });
-    },
-
-    async multipleDelete() {
-      let refresh = false;
-      while (this.selectedFiles.length > 0) {
-        refresh = true;
-        const name = this.selectedFiles[0].name;
-        try {
-          await Common.fetch(`api/v1/files/${name}`, {method: 'DELETE'});
-          this.$emit('notify', {type: 'i', message: `${this.$t('files.message:deleted', [name])}`});
-        } catch (error) {
-          this.$emit('notify', {type: 'e', message: error});
-        }
-        this.selectedFiles.splice(0, 1);
-      }
-
-      if (refresh) {
-        this.fileList();
-      }
-    },
-
-    async multipleAction(actionName) {
-      let refresh = false;
-      while (this.selectedFiles.length > 0) {
-        refresh = true;
-        const filename = this.selectedFiles[0].name;
-        try {
-          await Common.fetch(`api/v1/files/${filename}/actions/${actionName}`, {method: 'POST'});
-          this.$emit('notify', {type: 'i', message: `${this.$t('files.message:action', [actionName, filename])}`});
-        } catch (error) {
-          this.$emit('notify', {type: 'e', message: error});
-        }
-        this.selectedFiles.splice(0, 1);
-      }
-
-      if (refresh) {
-        this.fileList();
-      }
-    },
-
-    open(file) {
-      window.location.href = `api/v1/files/${file.name}`;
-    },
-
-    selectToggle(value) {
-      this.selectedFiles = value ? this.files.map(f => f.name) : [];
-    }
+defineEmits(['mask', 'notify']);
+const files = ref([]);
+const actions = ref([]);
+const selected = ref([]);
+const query = ref('');
+const order = ref('recent');
+const busy = ref(false);
+const error = ref('');
+const page = ref(1);
+const pageSize = 20;
+const url = name => 'api/v1/files/' + encodeURIComponent(name);
+const filtered = computed(() => {
+  const match = query.value.trim().toLowerCase();
+  const result = files.value.filter(f => f.name.toLowerCase().includes(match));
+  if (order.value === 'name') return result.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  if (order.value === 'size') return result.sort((a, b) => b.size - a.size);
+  return result.sort((a, b) => b.lastModified - a.lastModified);
+});
+const pages = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize)));
+const visible = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize));
+const all = computed(() => visible.value.every(file => selected.value.includes(file.name)));
+watch([query, order], () => {
+  page.value = 1;
+  selected.value = [];
+});
+function selectPage() {
+  const names = visible.value.map(f => f.name);
+  selected.value = all.value ? selected.value.filter(n => !names.includes(n)) : [...new Set([...selected.value, ...names])];
+}
+async function load() {
+  const response = await fetch('api/v1/files', { cache: 'no-store' });
+  if (!response.ok) throw Error();
+  files.value = await response.json();
+  selected.value = [];
+  page.value = Math.min(page.value, pages.value);
+}
+async function refresh() {
+  busy.value = true;
+  error.value = '';
+  try {
+    await load();
+  } catch {
+    error.value = 'Could not load scans. Try refreshing.';
+  } finally {
+    busy.value = false;
   }
-};
+}
+async function change(names, method, action = '') {
+  if (busy.value) return;
+  if (method === 'DELETE' && !window.confirm('Permanently delete ' +
+    (names.length === 1 ? names[0] : names.length + ' selected scans') + '?')) return;
+  const options = { method };
+  if (method === 'PUT') {
+    const newName = window.prompt('New filename including extension', names[0])?.trim();
+    if (!newName || newName === names[0]) return;
+    if (files.value.some(f => f.name === newName)) {
+      error.value = 'A file already has that name.';
+      return;
+    }
+    options.headers = { 'Content-Type': 'application/json' };
+    options.body = JSON.stringify({ newName });
+  }
+  busy.value = true;
+  error.value = '';
+  try {
+    for (const name of names) {
+      const suffix = action ? '/actions/' + encodeURIComponent(action) : '';
+      const response = await fetch(url(name) + suffix, options);
+      if (!response.ok) throw Error();
+    }
+  } catch {
+    error.value = 'Could not complete the action. Check the file list before retrying.';
+  } finally {
+    try {
+      await load();
+    } catch {
+      error.value = 'Refresh to check the latest files.';
+    }
+    busy.value = false;
+  }
+}
+onMounted(async () => {
+  await refresh();
+  try {
+    const context = await fetch('api/v1/context');
+    if (context.ok) actions.value = (await context.json()).actions || [];
+  } catch {
+    // File access remains available while the scanner is offline.
+  }
+});
 </script>
 
-<style>
-tbody > tr > td {
-  padding-top: 1rem !important;
-  padding-bottom: 1rem !important;
-}
-div.v-input.v-input__slider {
-  max-width: 250px;
+<template>
+  <div>
+    <div class="page-title">
+      <h1>{{ $t('navigation.files') }} <small class="muted">{{ files.length }}</small></h1>
+      <router-link to="/">New scan</router-link>
+    </div>
+    <div class="sheet">
+      <div class="tools">
+        <input v-model="query" type="search" placeholder="Search filenames" aria-label="Search filenames">
+        <select v-model="order" aria-label="Sort files">
+          <option value="recent">Newest first</option>
+          <option value="name">Name A–Z</option>
+          <option value="size">Largest first</option>
+        </select>
+        <button aria-label="Refresh files" :disabled="busy" @click="refresh"><v-icon :icon="mdiRefresh" /></button>
+      </div>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <div v-if="visible.length" class="selection">
+        <label><input type="checkbox" :checked="all" :disabled="busy" @change="selectPage"> Select page</label>
+        <template v-if="selected.length">
+          <button v-for="action in actions" :key="action" :disabled="busy" @click="change(selected, 'POST', action)">{{ action }}</button>
+          <button class="danger" :disabled="busy" @click="change(selected, 'DELETE')">Delete selected ({{ selected.length }})</button>
+        </template>
+      </div>
+      <p v-else class="empty">{{ busy ? 'Loading…' : query ? 'No matching scans.' : 'Your saved scans will appear here.' }}</p>
+      <article v-for="file in visible" :key="file.name">
+        <input v-model="selected" type="checkbox" :aria-label="'Select ' + file.name" :value="file.name" :disabled="busy">
+        <img v-if="preferences.thumbnails.show" :width="preferences.thumbnails.size" :height="preferences.thumbnails.size" loading="lazy"
+          :src="url(file.name) + '/thumbnail'" alt="">
+        <v-icon v-else :icon="mdiFileDocumentOutline" />
+        <div class="detail">
+          <a :href="url(file.name)" download>{{ file.name }}</a>
+          <small>{{ new Date(file.lastModified).toLocaleString() }} · {{ file.sizeString }}</small>
+        </div>
+        <div class="controls">
+          <a :href="url(file.name)" download :aria-label="'Download ' + file.name" title="Download"><v-icon :icon="mdiDownloadOutline" /></a>
+          <ScanMail :file="file.name" />
+          <button :aria-label="'Rename ' + file.name" title="Rename" :disabled="busy" @click="change([file.name], 'PUT')"><v-icon :icon="mdiPencilOutline" /></button>
+          <button class="danger" :aria-label="'Delete ' + file.name" title="Delete" :disabled="busy" @click="change([file.name], 'DELETE')"><v-icon :icon="mdiDeleteOutline" /></button>
+        </div>
+      </article>
+      <div v-if="pages > 1" class="selection">
+        <button :disabled="page === 1" @click="page--">Previous</button>
+        {{ page }} / {{ pages }}
+        <button :disabled="page === pages" @click="page++">Next</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.tools,.selection,article,.controls,label {display:flex;align-items:center;gap:12px}
+.tools,.selection {flex-wrap:wrap}
+.tools input {flex:1;min-width:160px}
+.selection {min-height:56px;justify-content:space-between;font-size:14px;color:var(--muted)}
+article {padding:14px 0;border-top:1px solid var(--line)}
+input[type=checkbox] {appearance:auto;width:17px;height:17px;accent-color:var(--accent)}
+img {object-fit:contain;background:var(--bg);border-radius:8px;max-width:22vw}
+.detail {flex:1;min-width:0;overflow-wrap:anywhere}
+.detail small {display:block;margin-top:3px}
+a {color:var(--accent);font-weight:600;text-decoration:none}
+a:hover {text-decoration:underline}
+.controls {gap:4px;color:var(--accent)}
+.controls a {padding:8px}
+.empty {padding:56px 0;text-align:center;color:var(--muted)}
+@media(max-width:650px) {
+  article {flex-wrap:wrap}
+  .controls {width:100%;justify-content:flex-end}
+  .tools input {flex-basis:100%}
 }
 </style>
