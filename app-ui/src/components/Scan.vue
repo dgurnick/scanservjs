@@ -188,9 +188,8 @@ function region() {
     return area.value;
   }
   const { coordinates, image } = cropView.value.getResult();
-  const features = device.value.features;
-  const x = features['-x'].limits[1] / image.width;
-  const y = features['-y'].limits[1] / image.height;
+  const x = features.value['-x'].limits[1] / image.width;
+  const y = features.value['-y'].limits[1] / image.height;
   return { left: coordinates.left * x, top: coordinates.top * y,
     width: coordinates.width * x, height: coordinates.height * y };
 }
