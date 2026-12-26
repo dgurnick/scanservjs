@@ -5,6 +5,7 @@ const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage({ colorScheme: 'dark' });
 page.setDefaultTimeout(5000);
 const jobs = [];
+const previews = [];
 const errors = [];
 page.on('pageerror', e => { console.error(e); errors.push(e); });
 const device = {
@@ -20,7 +21,9 @@ const pixel = await page.evaluate(() => {
   return canvas.toDataURL('image/jpeg').split(',')[1];
 });
 await page.route('**/api/v1/**', route => {
-  const path = route.request().url().split('/').pop();
+  const url = new URL(route.request().url());
+  const path = url.pathname.split('/').pop();
+  if (path === 'preview') previews.push([route.request().method(), url.searchParams.get('filter')]);
   if (path === 'scan') {
     const job = route.request().postDataJSON();
     jobs.push(job);
@@ -53,7 +56,17 @@ await click('Receipt');
 const straighten = page.getByRole('checkbox', { name: 'Auto-straighten' });
 assert(await straighten.isChecked());
 await click('Preview');
-await page.locator('.crop').waitFor({ state: 'attached' });
+const corrected = page.getByAltText('Straightened full-page preview');
+await corrected.waitFor();
+await click('Crop original');
+await page.locator('.crop').waitFor();
+await click('Straightened view');
+await corrected.waitFor();
+await straighten.uncheck();
+await page.locator('.crop').waitFor();
+await straighten.check();
+await corrected.waitFor();
+assert.deepEqual(previews, [['POST', null], ['GET', null], ['GET', 'Auto-straighten']]);
 await page.waitForTimeout(600);
 await click('Scan');
 await page.getByText('Download result.pdf').waitFor();

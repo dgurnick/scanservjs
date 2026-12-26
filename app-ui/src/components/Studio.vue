@@ -14,6 +14,9 @@ const busy = ref('');
 const seconds = ref(0);
 const preview = ref('');
 const cropView = ref(null);
+const corrected = ref('');
+const cropping = ref(false);
+const showCorrected = computed(() => straighten.value && corrected.value && !cropping.value);
 const front = ref('');
 const cardRegion = ref({});
 const saved = ref('');
@@ -102,6 +105,11 @@ async function connect() {
     error.value = 'Scanner configuration unavailable. Check the printer and try again.';
   }
 }
+async function previewImage(path) {
+  const { content } = await api(path);
+  if (!content) throw Error('Empty preview');
+  return 'data:image/jpeg;base64,' + content;
+}
 function fullSize({ imageSize }) {
   return imageSize;
 }
@@ -125,7 +133,17 @@ async function capture(proof) {
     if (proof) {
       preview.value = '';
       await api('preview', { params });
-      preview.value = 'data:image/jpeg;base64,' + (await api('preview')).content;
+      corrected.value = '';
+      cropping.value = false;
+      preview.value = await previewImage('preview');
+      // Cache both views together. The server preview is shared between clients.
+      if (canStraighten.value) {
+        try {
+          corrected.value = await previewImage('preview?' + new URLSearchParams({ filter: deskewFilter }));
+        } catch {
+          error.value = 'Straightened preview unavailable. Showing the original.';
+        }
+      }
       return;
     }
     if (!front.value) cardRegion.value = region();
@@ -198,7 +216,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', guard));
             <input v-model="straighten" type="checkbox">
             Auto-straighten
           </label>
-          <small v-if="straighten">The saved scan is straightened after cropping. Leave a small margin around the edges.</small>
+          <small v-if="straighten">Preview shows the full page straightened. Crop on the original with a small margin. The saved crop is straightened separately.</small>
           <small v-if="format === 'Searchable PDF'">Text recognition · English</small>
           <small v-if="selected === 'Receipt' && !straighten">Preview to crop the receipt before scanning.</small>
           <small v-if="idCard">Scan each side separately for a two-page PDF.</small>
@@ -207,7 +225,11 @@ onUnmounted(() => window.removeEventListener('beforeunload', guard));
           <div class="heading"><h2>{{ front ? 'Front captured' : 'Preview' }}</h2><small>{{ device.name.replace(/^airscan:e\d+:/, '') }}</small></div>
           <div class="bed">
             <img v-if="front" :src="front" alt="Front of card">
-            <Cropper v-else-if="preview" ref="cropView" class="crop" :src="preview" :default-size="fullSize" :canvas="false" :disabled="!!busy" />
+            <template v-else-if="preview">
+              <!-- Keep the original measured and mounted so its physical crop survives toggles. -->
+              <Cropper ref="cropView" class="crop" :class="{ concealed: showCorrected }" :src="preview" :default-size="fullSize" :canvas="false" :disabled="!!busy" />
+              <img v-if="showCorrected" :src="corrected" alt="Straightened full-page preview">
+            </template>
             <div v-else class="empty">
               <svg viewBox="0 0 160 166" width="144" aria-hidden="true">
                 <path d="M22 44V20h24m68 0h24v24M22 122v24h24m68 0h24v-24" fill="none" stroke="currentColor" stroke-width="3" />
@@ -223,7 +245,12 @@ onUnmounted(() => window.removeEventListener('beforeunload', guard));
             <template v-if="busy"><progress /> {{ busy }} · {{ seconds }}s</template>
             <a v-else-if="saved" :href="fileUrl(saved)" download>Download {{ saved }}</a>
             <span v-else-if="front">Turn the card over, then scan the back.</span>
-            <button v-else-if="preview" @click="preview = ''"><v-icon :icon="mdiCrop" /> Drag edges to crop · Clear preview</button>
+            <template v-else-if="preview">
+              <button v-if="straighten && corrected" @click="cropping = !cropping">
+                <v-icon :icon="mdiCrop" /> {{ cropping ? 'Straightened view' : 'Crop original' }}
+              </button>
+              <button @click="preview = ''">Clear preview</button>
+            </template>
           </div>
           <div class="actions">
             <button v-if="front" :disabled="!!busy" @click="front = ''">Cancel</button>
