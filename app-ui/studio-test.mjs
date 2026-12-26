@@ -5,6 +5,7 @@ const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage({ colorScheme: 'dark' });
 page.setDefaultTimeout(5000);
 const jobs = [];
+const mail = [];
 const previews = [];
 const errors = [];
 page.on('pageerror', e => { console.error(e); errors.push(e); });
@@ -28,6 +29,13 @@ await page.route('**/api/v1/**', route => {
     return route.fulfill({ json: { angle: -3.2, content: pixel,
       bounds: { left: 0.2, top: 0.1, width: 0.5, height: 0.7 } } });
   }
+  if (path === 'scanmail') {
+    if (route.request().method() === 'POST') {
+      mail.push(route.request().postDataJSON());
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.fulfill({ json: { configured: true, local: true, recipients: [{ id: 'one', name: 'Archive mailbox' }] } });
+  }
   if (path === 'scan') {
     const job = route.request().postDataJSON();
     jobs.push(job);
@@ -41,6 +49,14 @@ await page.goto('http://127.0.0.1:4180/');
 await click('Scan');
 await page.getByText('Download result.pdf').waitFor();
 assert.match(jobs[0].pipeline, /ocr/);
+await click('Email result.pdf');
+await page.getByRole('combobox').click();
+await page.getByText('Archive mailbox').last().click();
+assert.equal(mail.length, 0);
+await click('Send scan');
+await page.getByText('Gmail accepted the scan for delivery.').waitFor();
+assert.deepEqual(mail, [{ action: 'send', id: 'one', file: 'result.pdf' }]);
+await click('Close');
 for (const width of [1280, 320, 375]) {
   await page.setViewportSize({ width, height: 850 });
   const summary = page.locator('.summary');
@@ -108,5 +124,15 @@ await checkButtons('light', 'rgb(20, 46, 54)', 'rgb(255, 255, 255)');
 await click('Toggle theme');
 await page.locator('.studio.dark').waitFor();
 await checkButtons('dark', 'rgb(237, 248, 247)', 'rgb(23, 41, 47)');
+await page.getByRole('link', { name: 'Settings' }).click();
+await page.getByLabel('Scanner admin password').fill('mock');
+await page.getByLabel('Display name').fill('Family');
+await page.getByLabel('Recipient email').fill('family@example.org');
+await Promise.all([
+  page.waitForResponse(r => r.url().endsWith('/scanmail') && r.request().method() === 'POST'),
+  click('Add recipient')
+]);
+assert.equal(mail[1].action, 'add');
+assert.equal(mail[1].email, 'family@example.org');
 assert.deepEqual(errors, []);
 await browser.close();

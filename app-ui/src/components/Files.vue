@@ -64,6 +64,7 @@
       {{ $d(new Date(item.lastModified), 'long') }}
     </template>
     <template #[`item.actions`]="{ item }">
+      <ScanMail :file="item.name" />
       <v-icon class="mr-2" :icon="mdiDownload" @click="open(item)" />
       <v-icon class="mr-2" :icon="mdiPencil" @click="fileRename(item)" />
       <v-icon class="mr-2" :icon="mdiDelete" @click="fileRemove(item)" />
@@ -75,6 +76,7 @@
 </template>
 
 <script>
+import ScanMail from './ScanMail.vue';
 import Common from '../classes/common';
 import Storage from '../classes/storage';
 import { mdiDelete, mdiDotsVertical, mdiDownload, mdiPencil } from '@mdi/js';
@@ -83,6 +85,7 @@ const storage = Storage.instance();
 
 export default {
   name: 'Files',
+  components: { ScanMail },
 
   emits: ['mask', 'notify'],
 

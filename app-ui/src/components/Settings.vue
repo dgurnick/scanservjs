@@ -1,6 +1,7 @@
 <template>
   <div>
     <div class="text-h5 mb-4">{{ $t('settings.title') }}</div>
+    <ScanMail />
     <settings-section>
       <template #title>{{ $t('settings.behaviour-ui') }}</template>
       <template #items>
@@ -85,6 +86,7 @@
 </template>
 
 <script>
+import ScanMail from './ScanMail.vue';
 import { mdiDelete, mdiRefresh } from '@mdi/js';
 import Common from '../classes/common';
 import Constants from '../classes/constants';
@@ -99,6 +101,7 @@ export default {
   name: 'Settings',
 
   components: {
+    ScanMail,
     SettingsSection,
     SettingsItem
   },

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { onBeforeRouteLeave } from 'vue-router';
+import ScanMail from './ScanMail.vue';
 import { Cropper } from 'vue-advanced-cropper';
 import { mdiScanner, mdiFileDocumentOutline, mdiPaletteOutline, mdiReceipt, mdiImageOutline,
   mdiCardAccountDetailsOutline, mdiLightningBoltOutline, mdiTune, mdiWeatherNight,
@@ -275,7 +276,10 @@ onUnmounted(() => window.removeEventListener('beforeunload', guard));
           </div>
           <div class="notice" role="status">
             <template v-if="busy"><progress /> {{ busy }} · {{ seconds }}s</template>
-            <a v-else-if="saved" :href="fileUrl(saved)" download>Download {{ saved }}</a>
+            <template v-else-if="saved">
+              <a :href="fileUrl(saved)" download>Download {{ saved }}</a>
+              <ScanMail :file="saved" />
+            </template>
             <span v-else-if="front">Turn the card over, then scan the back.</span>
             <template v-else-if="preview">
               <button v-if="showCorrected && suggested" :disabled="!correctedReady" @click="setBox(suggested)">
@@ -295,7 +299,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', guard));
         </section>
       </main>
       <footer>
-        <div class="heading"><h2>Recent scans</h2><router-link to="/files">View all →</router-link></div>
+        <div class="heading"><h2>Recent scans</h2><router-link to="/settings">Settings</router-link><router-link to="/files">View all →</router-link></div>
         <div class="files">
           <a v-for="file in recent" :key="file.name" :href="fileUrl(file.name)" download>
             <img :src="fileUrl(file.name) + '/thumbnail'" alt=""><span>{{ file.name }}</span>
