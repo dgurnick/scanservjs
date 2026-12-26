@@ -13,7 +13,7 @@ const error = ref('');
 const busy = ref('');
 const seconds = ref(0);
 const preview = ref('');
-const cropper = ref(null);
+const cropView = ref(null);
 const front = ref('');
 const cardRegion = ref({});
 const saved = ref('');
@@ -102,8 +102,8 @@ function fullSize({ imageSize }) {
   return imageSize;
 }
 function region() {
-  if (!preview.value || !cropper.value) return {};
-  const { coordinates, image } = cropper.value.getResult();
+  if (!preview.value || !cropView.value) return {};
+  const { coordinates, image } = cropView.value.getResult();
   const features = device.value.features;
   const x = features['-x'].limits[1] / image.width;
   const y = features['-y'].limits[1] / image.height;
@@ -196,7 +196,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', guard));
           <div class="heading"><h2>{{ front ? 'Front captured' : 'Preview' }}</h2><small>{{ device.name.replace(/^airscan:e\d+:/, '') }}</small></div>
           <div class="bed">
             <img v-if="front" :src="front" alt="Front of card">
-            <cropper v-else-if="preview" ref="cropper" class="crop" :src="preview" :default-size="fullSize" :canvas="false" :disabled="!!busy" />
+            <Cropper v-else-if="preview" ref="cropView" class="crop" :src="preview" :default-size="fullSize" :canvas="false" :disabled="!!busy" />
             <div v-else class="empty">
               <svg viewBox="0 0 160 166" width="144" aria-hidden="true">
                 <path d="M22 44V20h24m68 0h24v24M22 122v24h24m68 0h24v-24" fill="none" stroke="currentColor" stroke-width="3" />
