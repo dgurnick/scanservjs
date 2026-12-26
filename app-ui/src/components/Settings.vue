@@ -36,12 +36,16 @@ function clearPresets() {
   <div>
     <div class="page-title">
       <h1>{{ $t('navigation.settings') }}</h1>
-      <router-link to="/about">{{ $t('navigation.about') }} scanservjs →</router-link>
+      <router-link to="/about">{{ $t('navigation.about') }} →</router-link>
     </div>
     <div class="preferences">
       <div>
         <div class="sheet">
           <h2>This browser</h2>
+          <label>App title
+            <input v-model="preferences.appTitle" type="text" maxlength="64" placeholder="scanservjs" autocomplete="off">
+          </label>
+          <small>Clear the title to restore scanservjs.</small>
           <label>{{ $t('settings.theme') }}
             <select v-model="preferences.theme">
               <option value="light">Light</option>
@@ -76,6 +80,7 @@ function clearPresets() {
 .preferences {display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start}
 .sheet + .sheet {margin-top:22px}
 label {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-top:1px solid var(--line);padding:8px 0}
+input[type=text] {width:55%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;color:var(--ink);background:var(--bg)}
 input[type=checkbox] {appearance:auto;width:19px;height:19px}
 label select,label input[type=range] {max-width:55%}
 button {display:block}

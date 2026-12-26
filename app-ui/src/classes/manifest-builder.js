@@ -36,15 +36,15 @@ export default class ManifestBuilder {
     }
   }
 
-  build() {
+  build(title = 'scanservjs') {
     return {
       theme_color : this.themeColor(),
       background_color : this.dark ? '#000000' : '#FFFFFF',
       display : 'standalone',
       scope : '/',
       start_url : '/#/scan',
-      name : 'scanservjs',
-      short_name : 'scanservjs',
+      name : title,
+      short_name : title,
       description : 'SANE scanner nodejs web ui',
       icons : [
         {

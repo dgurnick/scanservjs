@@ -25,7 +25,7 @@ import Constants from './classes/constants';
 import ManifestBuilder from './classes/manifest-builder';
 import Storage from './classes/storage';
 import { computed, ref, watchEffect, onUnmounted } from 'vue';
-import { preferences } from './classes/preferences';
+import { appTitle, preferences } from './classes/preferences';
 import './styles/workspace.css';
 import Navigation from './components/Navigation.vue';
 import { useTheme } from 'vuetify';
@@ -48,15 +48,15 @@ export default {
     onUnmounted(() => media.removeEventListener('change', update));
     const dark = computed(() => preferences.theme === 'system' ? systemDark.value : preferences.theme === 'dark');
     watchEffect(() => vuetifyTheme.change(dark.value ? 'dark' : 'light'));
-    const manifest = ManifestBuilder.create()
-      .withDark(dark.value)
-      .withStorage(storage)
-      .build();
-
     const element = document.createElement('link');
     element.setAttribute('rel', 'manifest');
-    element.setAttribute('href', `data:manifest+json,${encodeURIComponent(JSON.stringify(manifest))}`);
-    document.querySelector('head').appendChild(element);
+    watchEffect(() => {
+      document.title = appTitle.value;
+      const manifest = ManifestBuilder.create().withDark(dark.value).withStorage(storage).build(appTitle.value);
+      element.href = `data:application/manifest+json,${encodeURIComponent(JSON.stringify(manifest))}`;
+    });
+    document.head.appendChild(element);
+    onUnmounted(() => element.remove());
     return { dark };
   },
 
