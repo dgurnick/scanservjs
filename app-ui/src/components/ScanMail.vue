@@ -69,6 +69,21 @@ async function load() {
     message.value = 'Mail service unavailable.';
   }
 }
+async function automatic(person) {
+  if (busy.value) return;
+  const enabled = !person.automatic;
+  if (enabled && !window.confirm('Send every new completed scan to ' + person.label + '?')) return;
+  busy.value = true;
+  try {
+    await request({ action: 'automatic', id: person.id, enabled });
+    person.automatic = enabled;
+    message.value = enabled ? 'Automatic delivery enabled.' : 'Automatic delivery disabled.';
+  } catch (error) {
+    message.value = error.message;
+  } finally {
+    busy.value = false;
+  }
+}
 async function submit(action, id) {
   if (busy.value) return;
   if (action === 'remove' && !window.confirm('Remove this saved recipient?')) return;
@@ -134,9 +149,16 @@ onMounted(() => {
     <h2 class="mt-6">Email recipients</h2>
     <div>
       <template v-if="state">
-        <p>Anyone with scanner access can edit this list and email scans.</p>
+        <p>Choose who receives every new scan. Anyone with scanner access can change this list.</p>
         <div v-for="person in state.recipients" :key="person.id" class="d-flex align-center justify-space-between">
-          <span class="text-break">{{ person.name }} {{ person.email }}</span>
+          <div class="recipient">
+            <strong>{{ person.name }}</strong>
+            <span>{{ person.email }}</span>
+            <button type="button" role="switch" :aria-checked="!!person.automatic"
+              :aria-label="'Auto-send to ' + person.name" :disabled="busy || !state.configured" @click="automatic(person)">
+              <span class="toggle" /> Auto-send
+            </button>
+          </div>
           <v-btn :disabled="busy" @click="submit('remove', person.id)">Remove</v-btn>
         </div>
         <form @submit.prevent="submit('add')">
@@ -151,6 +173,11 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.recipient {display:grid;min-width:0;overflow-wrap:anywhere;padding:12px 0}
+.recipient button {display:flex;align-items:center;gap:8px;justify-self:start}
+.toggle {display:flex;align-items:center;width:34px;height:20px;padding:3px;border-radius:20px;background:var(--muted)}
+.toggle::after {content:"";width:14px;height:14px;border-radius:50%;background:var(--panel)}
+[aria-checked=true] .toggle {justify-content:flex-end;background:var(--accent)}
 .sender {display:flex;align-items:center;justify-content:space-between;gap:12px;overflow-wrap:anywhere}
 form {margin:12px 0}
 .mail-action {display:inline-flex;vertical-align:middle}

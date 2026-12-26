@@ -8,7 +8,7 @@ import { Cropper } from 'vue-advanced-cropper';
 import { mdiScanner, mdiFileDocumentOutline, mdiPaletteOutline, mdiReceipt, mdiImageOutline,
   mdiCardAccountDetailsOutline, mdiLightningBoltOutline, mdiTune, mdiCheckCircle, mdiCrop, mdiPlus } from '@mdi/js';
 
-defineEmits(['mask', 'notify']);
+const emit = defineEmits(['mask', 'notify']);
 const device = ref(null);
 const devices = ref([]);
 const papers = ref([]);
@@ -53,6 +53,7 @@ const suggested = computed(() => selected.value === 'Receipt' && geometry.value?
 const showCorrected = computed(() => straighten.value && !!corrected.value);
 const front = ref('');
 const cardRegion = ref({});
+const delivery = ref('');
 const saved = ref('');
 const router = useRouter();
 const personal = ref(JSON.parse(localStorage.getItem('studio-presets') || '[]'));
@@ -245,6 +246,15 @@ async function capture(proof, step = 'next') {
     if (idCard.value) result = await api('scan', { ...job, index: -1 });
     pageNumber.value = 0;
     saved.value = result.file.name;
+    const mail = result.file.autoMail;
+    delivery.value = '';
+    if (mail && mail.status !== 'off') {
+      const accepted = mail.status === 'accepted';
+      delivery.value = accepted ? 'Gmail accepted the scan for ' + mail.accepted + ' recipient(s).' :
+        mail.status === 'unsupported' ? 'Saved only. Check the file type and 16 MiB email limit.' :
+          'Scan saved. Email unconfirmed. Check Gmail Sent before retrying.';
+      if (preferences.showFilesAfterScan) emit('notify', { type: accepted ? 's' : 'e', message: delivery.value });
+    }
     front.value = preview.value = corrected.value = '';
     await refreshFiles();
   } catch (reason) {
@@ -358,7 +368,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', guard));
                 <path d="M12 85h136" stroke="var(--accent)" stroke-width="4" />
               </svg>
               <strong>{{ saved ? 'Scan saved' : 'Place your original on the glass' }}</strong>
-              <span>{{ saved ? 'Download your file below.' : 'Scan directly or preview to select an area.' }}</span>
+              <span>{{ saved ? (delivery || 'Download your file below.') : 'Scan directly or preview to select an area.' }}</span>
             </div>
           </div>
           <div class="notice" role="status">
